@@ -165,6 +165,31 @@ Deletes a Z/Y SmartForm of a **local** package (`$TMP`, `$…`) with its generat
 
 Until step 2 is done the tools answer with an install hint (`Unknown action: SSF_UPLOAD_XML` / `SSF_DELETE_FORM`).
 
+## ZMCP_MSAG_UPDATE + dispatcher action MSAG_UPDATE (UpdateMessageClass)
+
+The ZMCP_ADT_UTILS route of `UpdateMessageClass`. Adds and changes go through ADT first; **deletes** always come here (ADT on S/4HANA keeps messages a PUT does not list and answers 423 to a message DELETE), and adds / changes come here when the ADT route fails. Writes like SE91: `T100` in the master language of the class (`T100A`), `T100U` (last changer, self-explanatory flag `'3'`), `T100A` last change; a delete removes every language plus `T100O` / `T100X` and the empty self-explanatory header (`DOKIL` `NA`, `TXTLINES` 0). Each touched message goes on the request with `RS_CORR_INSERT` object class `'T100'` (LIMU MESS; nothing extra when the task already holds R3TR MSAG). All or nothing: every change is checked before the class is locked (`ENQUEUE_ES_MSGID`). **Writes — DEV systems only.** ECC / BASIS 7.40+ (`/UI2/CL_JSON`); no 7.31 variant.
+
+**Sources:** `zmcp_msag_update.abap` (FM `ZMCP_MSAG_UPDATE`), `zmcp_adt_dispatch_msag_update_branch.abap` (`WHEN 'MSAG_UPDATE'.` plus `FORM msag_update`; already in `zmcp_adt_dispatch.abap` and `zmcp_adt_dispatch_ecc.abap`).
+
+**Interface of ZMCP_MSAG_UPDATE:**
+| Parameter | Type | Direction | Description |
+|-----------|------|-----------|-------------|
+| IV_ARBGB | ARBGB | Import | Message class, Z* / Y* |
+| IV_CHANGES | STRING | Import | JSON `{"upserts":[{"number","text","self_explanatory":"X\|-\|"}],"deletes":["nnn"]}` (`''` = flag as before, a new message self-explanatory) |
+| IV_TRKORR | TRKORR | Import (optional) | Request; required outside `$` packages |
+| EV_SUBRC | SYSUBRC | Export | 0 = ok, 4 = refused / not found (nothing changed), 8 = lock or request error |
+| EV_MESSAGE | STRING | Export | Error / info message |
+| EV_RESULT | STRING | Export | JSON `{"message_class","package","master_language","korrnum","local","added","changed","deleted"}` |
+
+Refused (nothing changed): a client that is not development-type (T000-CCCATEGORY C / D / E, as the render helpers; the class is locked before the changes are checked), not Z / Y, class missing, no `S_DEVELOP` 02 on the package, bad number or a text outside 1–73 characters, a number given twice, a delete of a missing message or of one with a real long text (delete that in SE91), a transportable class without a request.
+
+**Install (per DEV system, each step needs a transport and the user's OK):**
+1. Create FM `ZMCP_MSAG_UPDATE` in function group `ZMCP_ADT_UTILS` — **not** remote-enabled — with `zmcp_msag_update.abap`; activate.
+2. Read and back up the **live** `ZMCP_ADT_DISPATCH`, add the snippet, activate.
+3. Test on a test class of your own: `UpdateMessageClass` with one new message plus `delete_numbers` of a test message, check `T100` / `T100U`, then delete the new message again.
+
+Until step 2 is done deletes answer with an install hint (`Unknown action: MSAG_UPDATE`); adds / changes keep working through ADT.
+
 ## ZMCP_FP_CONTENT + dispatcher actions FP_CONTENT / FP_RENDER (GetAdobeFormContent, RenderAdobeForm)
 
 Read-only access to an Adobe form (SFP) for previews and checks — ADT has only a generic object-properties URI for form objects (`/sap/bc/adt/vit/wb/object_type/sfpf5f/object_name/<FORM>`), no content endpoint, so the content comes through the standard form API. BASIS 7.40 or later (`/UI2/CL_JSON`). Runs only in a development-type client (`T000-CCCATEGORY` C, D or E; production, test and SAP reference clients, and a client T000 cannot tell, are refused). Form names: letters, digits, `_` and `/`, at most 30 characters. `FORM`, `LAYOUT`, `INTERFACE`, `CHECK` and `RENDER_XDP` write nothing.

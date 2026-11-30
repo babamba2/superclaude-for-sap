@@ -50,6 +50,8 @@ FUNCTION zmcp_adt_dispatch
 *                  for RFC clients (NCo backend) (FORM fm_proxy)
 * REMOTE_READ    - read-only rows of one table in another system through an
 *                  SM59 ABAP destination with RFC_READ_TABLE (FORM remote_read)
+* MSAG_UPDATE    - add / change / delete messages of a Z/Y message class,
+*                  forwards to ZMCP_MSAG_UPDATE (FORM msag_update)
 
   CLEAR: ev_subrc, ev_message, ev_result.
 
@@ -90,6 +92,9 @@ FUNCTION zmcp_adt_dispatch
                            CHANGING ev_subrc ev_message ev_result.
         WHEN 'REMOTE_READ'.
           PERFORM remote_read USING iv_params
+                              CHANGING ev_subrc ev_message ev_result.
+        WHEN 'MSAG_UPDATE'.
+          PERFORM msag_update USING iv_params
                               CHANGING ev_subrc ev_message ev_result.
         WHEN OTHERS.
           ev_subrc = 4.
@@ -1686,4 +1691,27 @@ FORM remote_read_escape CHANGING cv_text TYPE string.
   REPLACE ALL OCCURRENCES OF cl_abap_char_utilities=>horizontal_tab IN cv_text WITH `\t`.
   REPLACE ALL OCCURRENCES OF cl_abap_char_utilities=>newline IN cv_text WITH `\n`.
   REPLACE ALL OCCURRENCES OF lv_cr IN cv_text WITH `\r`.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form MSAG_UPDATE - messages of a Z/Y message class (ZMCP_MSAG_UPDATE)
+*&---------------------------------------------------------------------*
+FORM msag_update USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
+  DATA: BEGIN OF ls_input,
+          message_class TYPE string,
+          transport     TYPE string,
+        END OF ls_input.
+  DATA lv_subrc TYPE sysubrc.
+
+  /ui2/cl_json=>deserialize( EXPORTING json = iv_params CHANGING data = ls_input ).
+  CALL FUNCTION 'ZMCP_MSAG_UPDATE'
+    EXPORTING iv_arbgb   = CONV arbgb( to_upper( condense( ls_input-message_class ) ) )
+              iv_changes = iv_params
+              iv_trkorr  = CONV trkorr( to_upper( condense( ls_input-transport ) ) )
+    IMPORTING ev_subrc   = lv_subrc
+              ev_message = ev_message
+              ev_result  = ev_result.
+  ev_subrc = lv_subrc.
+  IF ev_result IS INITIAL. ev_result = '{}'. ENDIF.
 ENDFORM.

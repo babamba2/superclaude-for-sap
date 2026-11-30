@@ -129,6 +129,8 @@ On S/4HANA install only the two `ZMCP_WL` rows (the four DDIC rows stay ECC-only
 
 `CreateFunctionModule` + `UpdateFunctionModule` (`activate=true`) as in 9a. They need not be remote-enabled: the MCP server reaches them through `ZMCP_ADT_DISPATCH` (`FM_PROXY` on the `nco` backend, the OData function imports on `odata`).
 
+**Message class writes (ECC 7.40 and S/4HANA):** `ZMCP_MSAG_UPDATE` (group `ZMCP_ADT_UTILS`, source `abap/zmcp_msag_update.abap`, not remote-enabled) — `UpdateMessageClass` deletes messages through it (dispatcher action `MSAG_UPDATE`, in both dispatcher sources of 9a) and falls back to it when ADT fails. Install it before the dispatcher upload; skip on BASIS 7.31. Details: `abap/README.md`.
+
 After the last upload call `ReloadProfile` before testing — an open RFC session keeps the old function group loaded and answers `CX_SY_DYN_CALL_ILLEGAL_FUNC` for the new FMs.
 
 ## 9b. ALV OOP Reuse Handlers `ZIF_S4SAP_CM` / `ZCX_S4SAP_EXCP` / `ZCL_S4SAP_CM_*`

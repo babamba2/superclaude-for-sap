@@ -77,6 +77,7 @@ Get / Read / List / Search handlers — schema, metadata, object introspection, 
 - mcp__plugin_sc4sap_sap__ReadFunctionModule
 - mcp__plugin_sc4sap_sap__ReadGuiStatus
 - mcp__plugin_sc4sap_sap__ReadInterface
+- mcp__plugin_sc4sap_sap__ReadMessageClass
 - mcp__plugin_sc4sap_sap__ReadMetadataExtension
 - mcp__plugin_sc4sap_sap__ReadPackage
 - mcp__plugin_sc4sap_sap__ReadProgram
