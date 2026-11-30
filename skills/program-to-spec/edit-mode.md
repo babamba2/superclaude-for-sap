@@ -6,19 +6,21 @@ Scripts: `scripts/spec/md-to-html.mjs` (CLI), `spec-version.mjs` (versions, buil
 
 ## Files
 
+`<base>` = the artifact base per [`../../common/multi-profile-artifact-resolution.md`](../../common/multi-profile-artifact-resolution.md) (`.sc4sap/work/<alias>/` with an active profile): each system keeps its own specs.
+
 | File | Holds |
 |---|---|
-| `.sc4sap/specs/{OBJECT}-v{ver}-{lang}.md` | The source of version `{ver}` (one file per version) |
-| `.sc4sap/specs/{OBJECT}-v{ver}-{lang}.html` | The editable page built from it |
-| `.sc4sap/specs/{OBJECT}-{lang}.history.json` | `{ object, lang, versions: [{ version, date, author, note, source? }] }` — one history per language |
-| `.sc4sap/specs/_assets/…`, `_img/…`, `_tr/…` | Unchanged (images, image-spec, Excel TR map) |
+| `<base>/specs/{OBJECT}-v{ver}-{lang}.md` | The source of version `{ver}` (one file per version) |
+| `<base>/specs/{OBJECT}-v{ver}-{lang}.html` | The editable page built from it |
+| `<base>/specs/{OBJECT}-{lang}.history.json` | `{ object, lang, versions: [{ version, date, author, note, source? }] }` — one history per language |
+| `<base>/specs/_assets/…`, `_img/…`, `_tr/…` | Unchanged (images, image-spec, Excel TR map) |
 
 Versions are `<major>.<minor>`; the first one is `1.0`.
 
 | Situation | Command | Version |
 |---|---|---|
-| Which version comes next? | `node scripts/spec/md-to-html.mjs --next-version --history .sc4sap/specs/{OBJECT}-{lang}.history.json [--major]` | prints it |
-| First build / new analysis | `node scripts/spec/md-to-html.mjs .sc4sap/specs/{OBJECT}-v{ver}-{lang}.md --editable --version {ver} --note "<what changed>"` | `{ver}` |
+| Which version comes next? | `node scripts/spec/md-to-html.mjs --next-version --history <base>/specs/{OBJECT}-{lang}.history.json [--major]` | prints it |
+| First build / new analysis | `node scripts/spec/md-to-html.mjs <base>/specs/{OBJECT}-v{ver}-{lang}.md --editable --version {ver} --note "<what changed>"` | `{ver}` |
 | Review loop (Step 5) | `… {OBJECT}-v{ver}-{lang}.md --editable --same-version` | unchanged, rebuilt in place |
 | Rebuild as a new version | `… {OBJECT}-v{ver}-{lang}.md --editable [--major]` | +0.1 (or +1.0); the `.md` is copied to the new version's name first |
 | English companion | `… {OBJECT}-v{ver}-en.md --editable --version {ver}` | mirrors the first language |
@@ -47,7 +49,7 @@ A reader can reopen the `-edited.html` and keep editing; each further session ad
 ## Import
 
 ```bash
-node scripts/spec/md-to-html.mjs --import <…-edited.html> .sc4sap/specs/{OBJECT}-v{base}-{lang}.md [--image-spec <json>] [--history <json>]
+node scripts/spec/md-to-html.mjs --import <…-edited.html> <base>/specs/{OBJECT}-v{base}-{lang}.md [--image-spec <json>] [--history <json>]
 ```
 
 `{base}` is the newest `.md` of that language. The page carries its own source, so the base only gives the folder, the names, the line endings, and the `sourceChanged` check. The import:
