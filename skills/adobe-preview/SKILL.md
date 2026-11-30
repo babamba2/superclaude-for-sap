@@ -92,7 +92,7 @@ Report JSON: `pages`, `missingTexts`, `approximations` (scripts not run, unsuppo
 
 **Step 8 — Check and show.** `Read` the JPG before answering: empty areas, overlapping boxes, missing images, values cut off. Fix `values.json` and rebuild for value problems; report layout findings — never "fix" the form in the drawing.
 
-**Step 9 — SAP comparison (optional, DEV only, SAP example forms).** `RenderAdobeForm(form_name, values_file)` prints through ADS (no spool) — the helper accepts only SAP's example forms of package SFPT and refuses customer forms. Then:
+**Step 9 — SAP comparison (optional, DEV only).** `RenderAdobeForm(form_name, values_file)` prints through ADS (no spool) — the helper renders customer forms and SAP's example forms of package SFPT in development clients, other SAP forms are refused. A customer form's context code runs and may read the database by the passed keys: fill document / partner keys with invented values that cannot match a real document (`ZZ…` for character keys). Then:
 ```
 node scripts/adobe/score-forms.mjs "<sap.pdf>" "<out>/<FORM>-preview.pdf" --model "<out>/<FORM>-preview.model.json" --profile A
 ```
@@ -112,7 +112,7 @@ HTML: .sc4sap/work/DEV/adobe/ZXX_FORM/ZXX_FORM-preview.html
 PDF / JPG: …-preview.pdf / …-preview.jpg
 Values: .sc4sap/work/DEV/adobe/ZXX_FORM/values.json
 
-Next: "more rows", "other values", "show page 2", "compare with SAP (example forms only)"
+Next: "more rows", "other values", "show page 2", "compare with SAP (DEV)"
 ```
 Reply in the user's language; show the JPG when the client can display images.
 </Output_Format>
@@ -122,7 +122,7 @@ See [`layout-subset.md`](layout-subset.md) § Not supported. Fonts other than Ar
 </Limits>
 
 <MCP_Tools_Used>
-- `GetAdobeFormContent`, `RenderAdobeForm` (Step 9 only, DEV, SAP example forms)
+- `GetAdobeFormContent`, `RenderAdobeForm` (Step 9 only, DEV)
 - `GetStructure`, `GetDataElement`, `GetTypeInfo` (field types), `GetSqlQuery` (`STXFTXT`, `STXSPARA` only)
 </MCP_Tools_Used>
 

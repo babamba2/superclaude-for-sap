@@ -27,10 +27,12 @@ FUNCTION zmcp_ssf_render
 * - client role T000-CCCATEGORY C / D / E only (P, T, S and unreadable
 *   T000 refused)
 * - form name [A-Z0-9_] only, no namespace
-* - allowed forms: SAP-delivered SmartForms (TADIR R3TR SSFO, source
-*   system SAP) of the SAP example package SMART, the SAP forms listed in
-*   lc_sap_extra, and own test forms ZSC4SAP_* in package $TMP; any other
-*   customer form (Z / Y) is refused
+* - allowed forms: customer forms (Z / Y) - in a development client
+*   (decision 2026-11-27: the sc4sap app's "SAP output PDF" button renders
+*   the user's own forms; their code runs as in a real print on DEV data,
+*   and the ROLLBACK below undoes what it does not commit itself) - and of
+*   the SAP-delivered SmartForms (TADIR R3TR SSFO, source system SAP) the
+*   example package SMART and the forms listed in lc_sap_extra
 * - the forms of lc_sap_extra are real business forms whose program lines
 *   and text / address nodes read the database by the passed keys: for
 *   them every document-number / partner / address key in the passed
@@ -152,10 +154,7 @@ FUNCTION zmcp_ssf_render
     RETURN.
   ENDIF.
   IF lv_nm(1) = 'Z' OR lv_nm(1) = 'Y'.
-    IF NOT ( matches( val = lv_nm regex = `ZSC4SAP_[A-Z0-9_]+` ) AND lv_devcl = '$TMP' ).
-      ev_subrc = 8. ev_message = |SSF_RENDER refuses customer form { lv_nm }: only own test forms ZSC4SAP_* in package $TMP|.
-      RETURN.
-    ENDIF.
+    " customer form: allowed - the client role check above keeps it to development clients
   ELSEIF lv_srcsys <> 'SAP' OR ( lv_devcl <> 'SMART' AND lc_sap_extra NS | { lv_nm } | ).
     ev_subrc = 8. ev_message = |SSF_RENDER: form { lv_nm } not allowed - SAP example forms of package SMART only (package { lv_devcl }, source { lv_srcsys })|.
     RETURN.
