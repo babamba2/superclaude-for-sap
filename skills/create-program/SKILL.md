@@ -104,6 +104,10 @@ Full procedure — two-stage rule, lead agents, dimension lists, skip rules, gat
 > Phase 1A `sap-{module}-consultant` interviews business context (purpose / reason / company rules / reference assets / standard-SAP alternatives) → file `module-interview.md`, gate ≤ 5% → Phase 1B `sap-analyst` + `sap-architect` interview technical dimensions (purpose-type / paradigm / display / screen / data / package / test) → file `interview.md`, gate ≤ 5% → proceed to `<Spec_Approval_Gate>`. Phase 1B never starts before 1A closes; Phase 2 planner refuses to run if either file is missing.
 </Interview_Gating>
 
+<Requirement_Files>
+`Requirement:` (or the arguments) may name several files, one per line, next to written text: read every file before Phase 1A — files and text together are the requirement — cite file and section in `module-interview.md` / `spec.md`, and ask when a file cannot be read.
+</Requirement_Files>
+
 <Spec_Approval_Gate>
 **MANDATORY — never skip, never shortcut.** After `<Interview_Gating>` closes (ambiguity ≤ 5%) and Phase 2 (Planning) produces `plan.md`, the skill MUST run a spec-approval gate before any `Create*` / `Update*` MCP call.
 
