@@ -15,7 +15,7 @@
  *
  * Block matrix (Strict) — same as MCP server readonlyGuard:
  *   PRD: Create_, Update_, Delete_, Patch_, Write_, Activate_,
- *        RunUnitTest, RuntimeRun{Program,Class}WithProfiling,
+ *        RunUnitTest, RunClass, RuntimeRun{Program,Class}WithProfiling,
  *        RuntimeCreateProfilerTraceParameters,
  *        RenderSmartForm, RenderAdobeForm (they run the form's code),
  *        GetStandardText (reads SO10 text by name)
@@ -47,6 +47,8 @@ const RUNTIME_EXEC = new Set([
   'RunUnitTest',
   'RuntimeRunProgramWithProfiling',
   'RuntimeRunClassWithProfiling',
+  // Runs a console class (IF_OO_ADT_CLASSRUN) and returns its output.
+  'RunClass',
   // Sets up a server-side profiler trace. Grouped with the runs it configures:
   // those are already blocked on QA/PRD, so nothing usable is lost by blocking
   // the setup call too.

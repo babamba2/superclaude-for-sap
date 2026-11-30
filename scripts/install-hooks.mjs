@@ -59,7 +59,7 @@ const HOOKS = [
   {
     marker: 'tier-readonly-guard.mjs',
     matcher:
-      'mcp__.*__(Create|Update|Delete|RunUnitTest|RuntimeRunProgramWithProfiling|RuntimeRunClassWithProfiling)',
+      'mcp__.*__(Create|Update|Delete|RunUnitTest|RuntimeRunProgramWithProfiling|RuntimeRunClassWithProfiling|RunClass)',
     testHint:
       'Test it by switching to a QA/PRD profile via /sc4sap:sap-option, then calling an Update* tool — the call should be denied.',
   },

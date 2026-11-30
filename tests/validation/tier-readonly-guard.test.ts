@@ -41,6 +41,12 @@ describe('tier-readonly-guard', () => {
     }
   });
 
+  it('blocks a console class run on QA and PRD, allows it on DEV', () => {
+    expect(decide('PRD', 'RunClass')).toBe('deny');
+    expect(decide('QA', 'RunClass')).toBe('deny');
+    expect(decide('DEV', 'RunClass')).toBe('allow');
+  });
+
   it('keeps GetStandardText on DEV profiles only', () => {
     expect(decide('PRD', 'GetStandardText')).toBe('deny');
     expect(decide('QA', 'GetStandardText')).toBe('deny');

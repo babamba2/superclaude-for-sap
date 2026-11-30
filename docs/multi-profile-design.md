@@ -143,7 +143,7 @@ Ships with the plugin (`.claude/settings.json` installed by `sap-option` / `setu
 | `Create*` / `Update*` / `Delete*` (DDIC, ABAP, CDS, BO, SB, MDE, Screen, GUI Status, Text Element, Package) | ✓ | ✗ | ✗ |
 | `CreateTransport` | ✓ | ✗ | ✗ |
 | `RunUnitTest` | ✓ | ✓ | ✗ |
-| `RuntimeRunProgramWithProfiling` / `RuntimeRunClassWithProfiling` | ✓ | ✗ | ✗ |
+| `RuntimeRunProgramWithProfiling` / `RuntimeRunClassWithProfiling` / `RunClass` | ✓ | ✗ | ✗ |
 | `RuntimeAnalyzeDump` / `RuntimeGetDumpById` / `RuntimeListDumps` | ✓ | ✓ | ✓ |
 | `RuntimeAnalyzeProfilerTrace` / `RuntimeGet/ListProfilerTrace*` | ✓ | ✓ | ✓ |
 | `Get*` / `Read*` / `Search*` / `List*` | ✓ | ✓ | ✓ |

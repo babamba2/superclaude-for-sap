@@ -14,7 +14,8 @@ Runtime diagnostics (dump / profiler), unit test execution, and service binding 
 - mcp__plugin_sc4sap_sap__RuntimeRunClassWithProfiling
 - mcp__plugin_sc4sap_sap__RuntimeRunProgramWithProfiling
 
-## Unit Test Execution & Validation
+## Code Execution, Unit Test & Validation
 
+- mcp__plugin_sc4sap_sap__RunClass
 - mcp__plugin_sc4sap_sap__RunUnitTest
 - mcp__plugin_sc4sap_sap__ValidateServiceBinding
