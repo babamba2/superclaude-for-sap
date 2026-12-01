@@ -37,6 +37,8 @@ FUNCTION zmcp_adt_dispatch
 *                  for RFC clients (NCo backend) (FORM fm_proxy)
 * REMOTE_READ    - read-only rows of one table in another system through an
 *                  SM59 ABAP destination with RFC_READ_TABLE (FORM remote_read)
+*   REMOTE_COUNT   — rows of one table in another system through an SM59
+*                  destination (EM_GET_NUMBER_OF_ENTRIES) (FORM remote_count)
 * MSAG_UPDATE    - add / change / delete messages of a Z/Y message class,
 *                  forwards to ZMCP_MSAG_UPDATE (FORM msag_update)
 
@@ -73,6 +75,9 @@ FUNCTION zmcp_adt_dispatch
                            CHANGING ev_subrc ev_message ev_result.
         WHEN 'REMOTE_READ'.
           PERFORM remote_read USING iv_params
+                              CHANGING ev_subrc ev_message ev_result.
+        WHEN 'REMOTE_COUNT'.
+          PERFORM remote_count USING iv_params
                               CHANGING ev_subrc ev_message ev_result.
         WHEN 'MSAG_UPDATE'.
           PERFORM msag_update USING iv_params
@@ -1125,6 +1130,8 @@ FORM remote_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message
         lt_dat      TYPE STANDARD TABLE OF tab512,
         ls_dat      TYPE tab512,
         lt_json     TYPE ty_names.
+  DATA: lv_code TYPE string,
+        lv_bad  TYPE abap_bool.
   DATA lv_rfctype TYPE rfcdes-rfctype.
   " Destinations must be ABAP connections (SM59 type 3): RFC_READ_TABLE
   " exists only in an SAP system.
@@ -1171,14 +1178,20 @@ FORM remote_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message
     RETURN.
   ENDIF.
 
-  " WHERE lines: width check, and no sub-queries (checked on the joined text,
-  " so a keyword split across two lines is still caught).
+  " WHERE lines: width check, each line's literals closed on that line, and no
+  " sub-queries (checked on the joined code without literals, so a keyword split
+  " across two lines is still caught).
   LOOP AT ls_input-options INTO lv_line.
     IF strlen( lv_line ) > lc_option_width.
       ev_subrc = 4. ev_message = |REMOTE_READ: options lines must be at most { lc_option_width } characters|. ev_result = '{}'.
       RETURN.
     ENDIF.
-    CONCATENATE lv_all lv_line INTO lv_all.
+    PERFORM condition_code USING lv_line CHANGING lv_code lv_bad.
+    IF lv_bad = abap_true.
+      ev_subrc = 4. ev_message = 'REMOTE_READ: an options line has an unclosed literal, a comment or a line break'. ev_result = '{}'.
+      RETURN.
+    ENDIF.
+    CONCATENATE lv_all lv_code INTO lv_all.
     CLEAR ls_opt.
     ls_opt-text = lv_line.
     APPEND ls_opt TO lt_opt.
@@ -1318,4 +1331,159 @@ FORM msag_update USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message
               ev_result  = ev_result.
   ev_subrc = lv_subrc.
   IF ev_result IS INITIAL. ev_result = '{}'. ENDIF.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form CONDITION_CODE - a dynamic condition without its literals
+*&---------------------------------------------------------------------*
+* The keyword guards of TABLE_READ / REMOTE_READ look at the code of a
+* condition, not at the values it compares: a name such as ZAAA_SELECTION
+* inside quotes is a value (found 2026-12-01: such names were refused).
+* Every literal ('...' or `...`, a doubled quote stays inside) becomes ''.
+* cv_bad: a literal that is not closed, a comment (" or a leading *), a
+* string template (|) or a line break - the caller refuses the condition.
+FORM condition_code USING iv_text TYPE string CHANGING cv_code TYPE string cv_bad TYPE abap_bool.
+  DATA: lv_len   TYPE i,
+        lv_off   TYPE i,
+        lv_ch    TYPE string,
+        lv_next  TYPE string,
+        lv_quote TYPE string,
+        lv_sq    TYPE string,
+        lv_bq    TYPE string,
+        lv_dq    TYPE string.
+
+  CLEAR: cv_code, cv_bad.
+  lv_sq = `'`.
+  lv_bq = '`'.
+  lv_dq = `"`.
+  lv_len = strlen( iv_text ).
+  IF lv_len > 0 AND substring( val = iv_text len = 1 ) = `*`.
+    cv_bad = abap_true.
+    RETURN.
+  ENDIF.
+  WHILE lv_off < lv_len.
+    lv_ch = substring( val = iv_text off = lv_off len = 1 ).
+    lv_off = lv_off + 1.
+    IF lv_quote IS INITIAL.
+      IF lv_ch = lv_sq OR lv_ch = lv_bq.
+        lv_quote = lv_ch.
+        cv_code = cv_code && `''`.
+      ELSEIF lv_ch = lv_dq OR lv_ch = `|`
+          OR lv_ch = cl_abap_char_utilities=>newline
+          OR lv_ch = cl_abap_char_utilities=>cr_lf(1).
+        cv_bad = abap_true.
+        RETURN.
+      ELSE.
+        cv_code = cv_code && lv_ch.
+      ENDIF.
+    ELSEIF lv_ch = lv_quote.
+      " a doubled quote is part of the literal
+      CLEAR lv_next.
+      IF lv_off < lv_len.
+        lv_next = substring( val = iv_text off = lv_off len = 1 ).
+      ENDIF.
+      IF lv_next = lv_quote.
+        lv_off = lv_off + 1.
+      ELSE.
+        CLEAR lv_quote.
+      ENDIF.
+    ENDIF.
+  ENDWHILE.
+  IF lv_quote IS NOT INITIAL.
+    cv_bad = abap_true.
+  ENDIF.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form REMOTE_COUNT - how many rows a table of another system has
+*&---------------------------------------------------------------------*
+* Counts one table in another SAP system through an SM59 destination with the
+* standard remote function EM_GET_NUMBER_OF_ENTRIES (SELECT COUNT(*) in the
+* destination's logon client). No condition: that function takes none. The
+* tables closed to REMOTE_READ are closed here too; no row leaves the system.
+* params: destination, table_name
+* result: {"destination":..,"table":..,"count":N,"counted":true}
+FORM remote_count USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
+  DATA: BEGIN OF ls_input,
+          destination TYPE string,
+          table_name  TYPE string,
+        END OF ls_input.
+  DATA: lv_dest     TYPE rfcdest,
+        lv_tab      TYPE tabname,
+        lv_rfctype  TYPE rfcdes-rfctype,
+        lv_msg(255) TYPE c,
+        lv_num      TYPE string,
+        lt_rows     TYPE STANDARD TABLE OF exp_tablrows,
+        ls_row      TYPE exp_tablrows.
+  CONSTANTS lc_abap_conn TYPE rfcdes-rfctype VALUE '3'.
+
+  ev_result = '{}'.
+  /ui2/cl_json=>deserialize( EXPORTING json = iv_params CHANGING data = ls_input ).
+  lv_dest = condense( ls_input-destination ).
+  IF lv_dest IS INITIAL.
+    ev_subrc = 4. ev_message = 'REMOTE_COUNT: destination is required'.
+    RETURN.
+  ENDIF.
+  SELECT SINGLE rfctype FROM rfcdes INTO lv_rfctype WHERE rfcdest = lv_dest.
+  IF sy-subrc <> 0.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: destination { lv_dest } is not defined in SM59|.
+    RETURN.
+  ENDIF.
+  IF lv_rfctype <> lc_abap_conn.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: destination { lv_dest } is not an ABAP connection (type { lv_rfctype })|.
+    RETURN.
+  ENDIF.
+
+  lv_tab = to_upper( condense( ls_input-table_name ) ).
+  IF lv_tab IS INITIAL.
+    ev_subrc = 4. ev_message = 'REMOTE_COUNT: table_name is required'.
+    RETURN.
+  ENDIF.
+  " Credentials, user master and security tables stay closed whatever the purpose.
+  IF lv_tab = 'RFCDES' OR lv_tab = 'RSECTAB' OR lv_tab = 'RSECACTB'
+     OR lv_tab CP 'USR*' OR lv_tab CP 'UST*' OR lv_tab CP 'AGR_*'
+     OR lv_tab CP 'SSF_PSE*' OR lv_tab CP 'STRUST*' OR lv_tab CP 'SNC*'
+     OR lv_tab CP 'TRUSTED*' OR lv_tab CP 'RSAU*'.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: table { lv_tab } is not allowed|.
+    RETURN.
+  ENDIF.
+
+  ls_row-tabname = lv_tab.
+  APPEND ls_row TO lt_rows.
+  CALL FUNCTION 'EM_GET_NUMBER_OF_ENTRIES'
+    DESTINATION lv_dest
+    TABLES
+      it_tables             = lt_rows
+    EXCEPTIONS
+      system_failure        = 1 MESSAGE lv_msg
+      communication_failure = 2 MESSAGE lv_msg
+      OTHERS                = 3.
+  CASE sy-subrc.
+    WHEN 0.
+    WHEN 1. ev_subrc = 8. ev_message = |REMOTE_COUNT: system failure on { lv_dest }: { lv_msg }|.
+    WHEN 2. ev_subrc = 8. ev_message = |REMOTE_COUNT: communication failure to { lv_dest }: { lv_msg }|.
+    WHEN OTHERS. ev_subrc = 8. ev_message = |REMOTE_COUNT: EM_GET_NUMBER_OF_ENTRIES failed on { lv_dest }, sy-subrc { sy-subrc }|.
+  ENDCASE.
+  IF ev_subrc <> 0.
+    RETURN.
+  ENDIF.
+
+  CLEAR ls_row.
+  READ TABLE lt_rows INTO ls_row INDEX 1.
+  " the function answers -1 for no database table (or no table), -2 / -3 for one it will not count
+  IF sy-subrc <> 0 OR ls_row-tabrows = -1.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: table { lv_tab } is not available on { lv_dest } (missing, or no database table)|.
+    RETURN.
+  ENDIF.
+  IF ls_row-tabrows < 0.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: { lv_dest } cannot count table { lv_tab } (answer { ls_row-tabrows })|.
+    RETURN.
+  ENDIF.
+  lv_num = ls_row-tabrows.
+  CONDENSE lv_num.
+  CONCATENATE '{"destination":"' lv_dest '","table":"' lv_tab '","count":' lv_num ',"counted":true}' INTO ev_result.
+  ev_subrc = 0.
+  ev_message = 'OK'.
 ENDFORM.
