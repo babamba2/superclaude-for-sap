@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added
+- **ECC dispatcher**: row counts (`TABLE_READ count_only`), dictionary views read after every base table passed the read rules, and `REMOTE_COUNT` (row count of a table of another system). Reinstall `ZMCP_ADT_DISPATCH` to use them.
+- **Screen themes** `quartz` and `belize` for the SAP screen mockups.
+
+### Changed
+- MCP pin `c66b6dd` → `6d15bdb`: row counts, and the table blocklist for the base tables of views.
+
 ## [1.1.1] — 2026-11-25
 
 Object version history through MCP. Needs MCP **4.16.0** (pin below).
