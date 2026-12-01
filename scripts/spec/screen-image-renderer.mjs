@@ -202,6 +202,27 @@ export const SCREEN_THEMES = {
     dropFill: '#F4E6E9', gridHeadTop: '#E2D8D9', gridHeadBot: '#DCD0D1', gridLine: '#B79FA2',
     cellLine: '#DCC3C8', cell: '#F5DFE4', keyCell: '#D5BFC2', pushBot: '#EFE2E5', pushLine: '#A88E94',
   },
+  // SAP GUI's Quartz Light and Belize themes: upright titles, white or light
+  // surfaces, the theme's blue on buttons and links. Colours approximate SAP's
+  // published theme colours (not sampled from screenshots).
+  quartz: {
+    ...SIGNATURE, upright: true,
+    page: '#F7F7F7', titleTop: '#FFFFFF', titleBot: '#FFFFFF', titleInk: '#32363A',
+    toolbar: '#FFFFFF', toolbarLine: '#D9D9D9', frameHead: '#EDEFF0', frameLine: '#D9D9D9',
+    ink: '#32363A', muted: '#6A6D70', inputLine: '#89919A', dropFill: '#F2F2F2',
+    gridHeadTop: '#F2F2F2', gridHeadBot: '#F2F2F2', gridLine: '#C9CCCF', cellLine: '#E4E4E4',
+    cell: '#FFFFFF', keyCell: '#EDF0F3', editLine: '#89919A',
+    pushTop: '#FFFFFF', pushBot: '#FFFFFF', pushLine: '#0A6ED1', link: '#0A6ED1',
+  },
+  belize: {
+    ...SIGNATURE, upright: true,
+    page: '#EFF4F9', titleTop: '#DCE8F2', titleBot: '#DCE8F2', titleInk: '#1D3649',
+    toolbar: '#F7F9FB', toolbarLine: '#C9D8E6', frameHead: '#E3EDF6', frameLine: '#BFD0E0',
+    ink: '#333333', muted: '#666666', inputLine: '#BFBFBF', dropFill: '#F2F2F2',
+    gridHeadTop: '#F2F2F2', gridHeadBot: '#F2F2F2', gridLine: '#BFBFBF', cellLine: '#E5E5E5',
+    cell: '#FFFFFF', keyCell: '#E3EDF6', editLine: '#999999',
+    pushTop: '#F7F7F7', pushBot: '#F7F7F7', pushLine: '#346187', link: '#346187',
+  },
   modern: { flat: false },
 };
 /** Theme name or { base, …overrides } → palette. Unknown names fall back to 'signature'. */
@@ -221,12 +242,12 @@ function useTheme(theme) {
   return () => { TH = prev; };
 }
 const flat = () => (TH || SIGNATURE).flat;
-/** Signature title area: two-stop gradient, bold italic title. */
+/** Title area of the flat themes: two-stop gradient, bold title (italic in Signature). */
 function sigTitleBar(id, x, y, w, h, title) {
   const t = TH || SIGNATURE;
   return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.titleTop}"/><stop offset="1" stop-color="${t.titleBot}"/></linearGradient></defs>`
     + `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${id})"/>`
-    + `<text x="${x + 12}" y="${y + h / 2 + 5}" font-size="14" font-weight="700" font-style="italic" fill="${t.titleInk}">${xml(title)}</text>`;
+    + `<text x="${x + 12}" y="${y + h / 2 + 5}" font-size="14" font-weight="700"${t.upright ? '' : ' font-style="italic"'} fill="${t.titleInk}">${xml(title)}</text>`;
 }
 // Gradient ids come from the palette, not a counter: the same input renders
 // byte-identical SVG, and screens inlined into one HTML page that share an id
