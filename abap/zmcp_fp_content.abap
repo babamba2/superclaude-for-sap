@@ -19,9 +19,10 @@ FUNCTION zmcp_fp_content
 * Guards: runs only in a development-type client - T000-CCCATEGORY 'C'
 * (customizing), 'D' (demo) or 'E' (training); production 'P', test 'T' and
 * SAP reference 'S' clients are refused, and so is a client T000 cannot
-* tell. Names: letters, digits, _ and / only. RENDER: only the SAP example
-* forms of package SFPT listed in LV_RENDER_ALLOWED (exact names; Z / Y /
-* namespace forms are refused), plus forms ZMCP_FP_MIGRATE made from them:
+* tell. Names: letters, digits, _ and / only. RENDER: customer forms (Z / Y /
+* namespace - decision 2026-11-27, the sc4sap app's "SAP output PDF" button),
+* the SAP example forms of package SFPT listed in LV_RENDER_ALLOWED (exact
+* names; other SAP forms are refused), plus forms ZMCP_FP_MIGRATE made from them:
 * ZSC4SAP_AFM_* in package $TMP, form type migrated, description ending
 * "[sc4sap]" (for these, filled document / partner / address keys must
 * start with 'ZZ', and IS_BIL_INVOICE-HD_GEN-BIL_NUMBER / IS_NAST-OBJKY must
@@ -97,8 +98,9 @@ FUNCTION zmcp_fp_content
 * form code runs) so a ROLLBACK cannot orphan the generated function group
 * frame. (2) The form's own context coding runs; whatever it changed
 * without a COMMIT is undone by ROLLBACK WORK after FP_JOB_CLOSE - an
-* explicit COMMIT inside the form's code cannot be undone, which is why
-* RENDER is limited to SAP example forms. No spool request (GETPDF returns
+* explicit COMMIT inside the form's code cannot be undone - accepted for
+* customer forms on DEV data (a real print does the same), other SAP forms
+* stay refused. No spool request (GETPDF returns
 * the PDF to the caller, REQNEW / REQIMM off, no archiving).
 *
 *   EV_SUBRC  0 ok, 4 not found, 8 other error (EV_MESSAGE)
@@ -147,6 +149,9 @@ FUNCTION zmcp_fp_content
         lv_jobopen TYPE abap_bool,
         lv_getxml  TYPE abap_bool,
         lv_migrated TYPE abap_bool,
+        lv_customer TYPE abap_bool,
+        lv_srcsys   TYPE tadir-srcsystem,
+        lv_objname  TYPE tadir-obj_name,
         lv_devclass TYPE tadir-devclass,
         lv_fdesc   TYPE string,
         lv_xb64    TYPE string,
@@ -239,20 +244,34 @@ FUNCTION zmcp_fp_content
     ev_subrc = 8. ev_message = |FP_CONTENT: invalid form name|.
     RETURN.
   ENDIF.
-  " RENDER runs the form's own code: SAP example forms of package SFPT only (exact names),
-  " or a form ZMCP_FP_MIGRATE made from one: ZSC4SAP_AFM_*, package $TMP, form type
-  " migrated and the description marker " [sc4sap]" (checked below, before the render);
-  " the SFP-migrated comparison form ZSC4SAP_AFM_GUI01 needs $TMP and type migrated.
+  " RENDER runs the form's own code. Allowed (in the development clients checked above):
+  " customer forms (Z / Y / namespace; decision 2026-11-27 - the sc4sap app's "SAP output PDF"
+  " button renders the user's own forms, their code runs as in a real print on DEV data and
+  " the ROLLBACK after FP_JOB_CLOSE undoes what it does not commit itself), the SAP example
+  " forms of package SFPT (exact names), and a form ZMCP_FP_MIGRATE made from one:
+  " ZSC4SAP_AFM_*, package $TMP, form type migrated and the description marker " [sc4sap]"
+  " (checked below, before the render); the SFP-migrated comparison form ZSC4SAP_AFM_GUI01
+  " needs $TMP and type migrated. Other SAP forms stay refused.
   IF lv_part = 'RENDER' AND matches( val = lv_nm regex = `ZSC4SAP_AFM_[A-Z0-9_]+` ).
     lv_migrated = abap_true.
   ENDIF.
-  IF lv_part = 'RENDER' AND lv_migrated = abap_false AND lv_render_allowed NS | { lv_nm } |.
-    ev_subrc = 8.
-    IF lv_nm CP 'Z*' OR lv_nm CP 'Y*' OR lv_nm CP '/*'.
-      ev_message = |FP_CONTENT: RENDER refuses customer form { lv_nm } - only the SAP example forms of package SFPT are allowed|.
-    ELSE.
-      ev_message = |FP_CONTENT: RENDER is not allowed for { lv_nm } - only the SAP example forms of package SFPT|.
+  " a customer form: Z / Y, or a namespace (/XYZ/...) form that SAP did not deliver - SAP ships
+  " namespaced forms too (/SCWM/...), so for those the TADIR source system decides
+  lv_customer = abap_false.
+  IF lv_nm CP 'Z*' OR lv_nm CP 'Y*'.
+    lv_customer = abap_true.
+  ELSEIF lv_nm CP '/*'.
+    lv_objname = iv_name.
+    CLEAR lv_srcsys.
+    SELECT SINGLE srcsystem FROM tadir INTO lv_srcsys
+      WHERE pgmid = 'R3TR' AND object = 'SFPF' AND obj_name = lv_objname.
+    IF sy-subrc = 0 AND lv_srcsys <> 'SAP'.
+      lv_customer = abap_true.
     ENDIF.
+  ENDIF.
+  IF lv_part = 'RENDER' AND lv_migrated = abap_false AND lv_render_allowed NS | { lv_nm } | AND lv_customer = abap_false.
+    ev_subrc = 8.
+    ev_message = |FP_CONTENT: RENDER is not allowed for SAP form { lv_nm } - only customer forms and the SAP example forms of package SFPT|.
     RETURN.
   ENDIF.
 

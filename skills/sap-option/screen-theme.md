@@ -8,6 +8,8 @@ Controls how SAP screens look in the mockups that `/sc4sap:program-to-spec` and 
 |---|---|
 | `signature` (default when unset) | SAP GUI Signature theme, default blue-grey colour scheme |
 | `signature-pink` | Signature theme, pink system colour scheme |
+| `quartz` | SAP GUI Quartz Light theme: white surfaces, upright titles, blue buttons and links (approximated colours) |
+| `belize` | SAP GUI Belize theme: light blue surfaces, upright titles (approximated colours) |
 | `modern` | the earlier sc4sap look (rounded cards, blue header band) |
 | `{ "base": "signature", "page": "#…", … }` | a custom scheme: palette keys of `SCREEN_THEMES.signature` in `scripts/spec/screen-image-renderer.mjs` (`page`, `titleTop`, `titleBot`, `toolbar`, `frameHead`, `frameLine`, `gridHeadTop`, `cell`, `keyCell`, …), each `#RRGGBB` |
 
@@ -15,13 +17,13 @@ Controls how SAP screens look in the mockups that `/sc4sap:program-to-spec` and 
 
 1. Run `node <PLUGIN_ROOT>/scripts/spec/screen-theme.mjs get`. It returns `value` (null = unset), `effective`, the `config.json` path and the profile alias.
 2. Show the current value (`signature (default)` when unset) and the table above.
-3. Ask with `AskUserQuestion` (`header: "Theme"`):
-   - `Signature (default)`: "SAP GUI Signature, blue-grey scheme"
-   - `Signature pink`: "Signature with the pink system colour scheme"
-   - `Modern`: "The earlier sc4sap look"
-   - `Custom colours`: "Base Signature with my own #RRGGBB colours"
+3. Ask with `AskUserQuestion` (`header: "Theme"`), at most four options:
+   - `Signature (default)`: "SAP GUI Signature, blue-grey scheme (say pink for the pink scheme)"
+   - `Quartz`: "SAP GUI Quartz Light"
+   - `Belize`: "SAP GUI Belize"
+   - `Modern / custom`: "The earlier sc4sap look, or my own #RRGGBB colours"
 
-   Mark the current value with ` (current)`. Take shorthand from the request in any language ("theme pink", "시그니처 분홍", "modern theme") and skip the question.
+   Mark the current value with ` (current)`. Take shorthand from the request in any language ("theme pink", "시그니처 분홍", "quartz", "modern theme") and skip the question.
 4. For **Custom colours**, ask which keys to change (usually `page`, `titleTop`/`titleBot`, `frameHead`, `cell`). If the user gives a screenshot of their SAP GUI, read the colours from it. Build `{ "base": "signature", … }`.
 5. If the value is unchanged, say so and stop. There is no write.
 6. Preview the change: `screenTheme: signature → signature-pink`, including the profile alias.
@@ -30,7 +32,7 @@ Controls how SAP screens look in the mockups that `/sc4sap:program-to-spec` and 
 
 ## Validation
 
-Done by the script: known names (aliases `default`/`blue` → `signature`, `pink` → `signature-pink`, `legacy` → `modern`). A custom object may only hold `base` (`signature` | `signature-pink`) and known palette keys with `#RRGGBB` values. Show the script's error and ask again.
+Done by the script: known names (aliases `default`/`blue` → `signature`, `pink` → `signature-pink`, `legacy` → `modern`). A custom object may only hold `base` (`signature` | `signature-pink` | `quartz` | `belize`) and known palette keys with `#RRGGBB` values. Show the script's error and ask again.
 
 ## Status snapshot row
 

@@ -176,6 +176,17 @@ describe('screen themes', () => {
     expect(resolveScreenTheme('no-such-theme')).toBe(SCREEN_THEMES.signature);
   });
 
+  it('draws Quartz and Belize with their own colours and upright titles', () => {
+    for (const name of ['quartz', 'belize'] as const) {
+      const svg: string = renderAlvScreenSVG(grid, { lang: 'en', theme: name });
+      expect(svg).toContain(`fill="${SCREEN_THEMES[name].keyCell}"`);
+      expect(svg).toContain(`fill="${SCREEN_THEMES[name].titleInk}"`);
+      expect(svg).not.toContain('font-style="italic"');
+    }
+    expect(renderSelectionScreenSVG({ lang: 'en', theme: { base: 'quartz', page: '#ABCDEF' }, blocks: [{ label: 'B', items: [{ name: 'P_A', label: 'A' }] }] }))
+      .toContain('fill="#ABCDEF"');
+  });
+
   it('does not leak a theme into the next render', () => {
     renderAlvScreenSVG(grid, { lang: 'en', theme: 'modern' });
     expect(renderAlvScreenSVG(grid, { lang: 'en' })).toContain(`fill="${SCREEN_THEMES.signature.page}"`);

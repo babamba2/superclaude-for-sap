@@ -88,7 +88,7 @@ Blocklist denials are final — drop the table and mark its cases `NOT_TESTABLE`
 </Workflow>
 
 <Web_Intake>
-A web run sends the form values as lines (`Program name:`, `Data source: DEV|QA|PRD`, `Mode: Economy|Standard`, `Spec:`); they answer Step 0's questions — do not ask them again. The web names an output folder: `init --base <folder>` (the run folder becomes `<folder>/program/<PROG>/test/<stamp>/`).
+A web run sends the form values as lines (`Program name:`, `Data source: DEV|QA|PRD`, `Mode: Economy|Standard`, `Spec:`); they answer Step 0's questions — do not ask them again. `Spec:` may list several files, one per line (or hold written text): read every one — together they are the spec, and each case cites its file and section; a file that cannot be read → say which and ask. The web names an output folder: `init --base <folder>` (the run folder becomes `<folder>/program/<PROG>/test/<stamp>/`).
 </Web_Intake>
 
 <Eco>

@@ -10,7 +10,7 @@ When multi-profile mode is active (`<project>/.sc4sap/active-profile.txt` exists
 <project>/.sc4sap/work/{activeAlias}/<category>/<rest>
 ```
 
-Categories: `program/`, `cbo/`, `customizations/`, `audit/`, `comparisons/`, `processes/`, `config-docs/`, `manuals/`, `interfaces/`, `templates/`. Writes NEVER fall back to another profile or to the project root.
+Categories: `program/`, `cbo/`, `customizations/`, `audit/`, `comparisons/`, `processes/`, `config-docs/`, `manuals/`, `specs/`, `interfaces/`, `templates/`. Writes NEVER fall back to another profile or to the project root.
 
 Legacy (no active-profile.txt): writes go to `<project>/.sc4sap/<category>/<rest>` exactly as before.
 
@@ -72,6 +72,7 @@ Skills that read or produce project-local artifacts must adopt this pattern:
 - `/sc4sap:config-to-document` — writes `config-docs/<MODULE>/<MODULE>-config-v<n>-<lang>.html` + `snapshot.json` + `_cache.json` (read cache) + `notes/` (consultant notes, review)
 - `/sc4sap:interface-mapping-spec` — writes `interfaces/<IF_ID>/<IF_ID>-v<n>-<lang>.{json,html}` + `_i18n/` (companion texts); reads / writes `interfaces/project.json` (cover, ID pattern, code lists) and `interfaces/_answers/`
 - `/sc4sap:program-to-manual` — writes `manuals/<PROGRAM>-v<n>-<lang>.html` + `<PROGRAM>-<lang>.history.json` + `_src/` / `_draft/` manual.json
+- `/sc4sap:program-to-spec` — writes `specs/<OBJECT>-v<n>-<lang>.{md,html}` + `<OBJECT>-<lang>.history.json` + `<OBJECT>-<date>-<lang>.xlsx` + `_assets/` / `_img/` / `_tr/` (specs written before per-profile folders stay in `.sc4sap/specs/`)
 - `/sc4sap:smartform-preview` — writes `smartforms/<FORM>/<FORM>-preview.{jpg,html}` + `values.json` (invented sample values)
 - `/sc4sap:smartform-from-pdf` — writes `smartforms/<FORM>/` (`layout.json`, `styles.json`, `spec.json`, `shape.json`, `<FORM>.xml`, `<FORM>.printed.pdf`, `compare.json`)
 - `/sc4sap:project-dashboard` — writes `projects/<CODE>/` (`<CODE>-project.json`, `<CODE>-dashboard-v<ver>-<lang>.html`, history, `_src/`, `_i18n/`) + `projects/portfolio-<lang>.html`

@@ -88,6 +88,8 @@ Every screen mockup (selection screen, output screen, popups) is drawn in **SAP 
 |---|---|
 | `"signature"` (default) | SAP Signature, default blue-grey scheme |
 | `"signature-pink"` | SAP Signature, pink system colour scheme |
+| `"quartz"` | SAP GUI Quartz Light: white surfaces, upright titles, blue buttons and links |
+| `"belize"` | SAP GUI Belize: light blue surfaces, upright titles |
 | `"modern"` | the earlier sc4sap look (rounded cards, blue header band) |
 | `{ "base": "signature", "page": "#…", … }` | a scheme of your own: any palette key of `SCREEN_THEMES` in `screen-image-renderer.mjs` |
 

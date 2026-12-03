@@ -14,7 +14,7 @@ Input of `scripts/manual/build-manual.mjs`. A complete example: [`example-manual
 | `menuPath` | string? | SAP menu / role menu path, if known |
 | `cbo` | boolean? | `false` for a standard transaction; default shows the CBO badge |
 | `changeNote` | string | What this version changes — goes into the revision history |
-| `theme` | string \| object? | Screen theme: `signature` (default), `signature-pink`, `modern` or `{ base, …colours }`. The default comes from the profile `config.json` `screenTheme`. See [`../program-to-spec/selection-schema.md`](../program-to-spec/selection-schema.md) § Screen theme |
+| `theme` | string \| object? | Screen theme: `signature` (default), `signature-pink`, `quartz`, `belize`, `modern` or `{ base, …colours }`. The default comes from the profile `config.json` `screenTheme`. See [`../program-to-spec/selection-schema.md`](../program-to-spec/selection-schema.md) § Screen theme |
 | `meta` | object? | Overrides the config.json cover values for this manual only (`author`, `team`, `company`, `confidentiality`) |
 | `intro` | object | `purpose`, `background?`, `businessRules[]`, `users?`, `unverified[]` |
 | `processFlow` | graph \| string[]? | Business flow: `{ nodes, edges }` (program-to-spec `spec-templates.md` § Image Replacement) or a linear list (`?` = decision, `!` = end). After a user edits the flow in the page it comes back as a free graph (`"layout":"free"`, nodes with `x`,`y`) — keep it as imported |

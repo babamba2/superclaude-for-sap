@@ -171,10 +171,12 @@ export function activeProfile(workspaceDir) {
   return { alias, tier, readonly: tier !== 'DEV', legacy, offline };
 }
 
+// Unset / empty = DEV (default); a set but unknown value (QAS, PROD, typo) fails closed to PRD.
 function normalizeTier(value) {
-  const v = String(value || '').trim().toUpperCase();
+  const v = String(value ?? '').trim().replace(/^["']|["']$/g, '').trim().toUpperCase();
+  if (v === '') return 'DEV';
   if (v === 'DEV' || v === 'QA' || v === 'PRD') return v;
-  return 'DEV';
+  return 'PRD';
 }
 
 // Resolve system info (SID / client / user) for HUD line 2. Priority:

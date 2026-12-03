@@ -224,7 +224,8 @@ function readProfile(alias) {
   const env = parseDotenv(readFileSync(envPath, 'utf8'));
   return {
     alias,
-    tier: normalizeTier(env.SAP_TIER) || 'DEV',
+    // unset / empty = DEV; set but unknown (QAS, PROD, typo) fails closed to PRD
+    tier: normalizeTier(env.SAP_TIER) || (String(env.SAP_TIER ?? '').trim() ? 'PRD' : 'DEV'),
     connection: normalizeConnection(env.SAP_CONNECTION) || 'online',
     host: env.SAP_URL || '',
     client: env.SAP_CLIENT || '',

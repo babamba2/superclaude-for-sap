@@ -89,7 +89,8 @@ Ask ONE narrowing question per turn until ambiguity ≤3:
 - The rendered `Where-Used` section MUST repeat this scope in its header so reviewers know what was (and wasn't) searched.
 
 **Round 5 — Output location**
-- Default: `.sc4sap/specs/{object_name}-v{ver}-{lang}.{md|html}` (versioned, history in `{object_name}-{lang}.history.json` — see [`edit-mode.md`](edit-mode.md)) and `.sc4sap/specs/{object_name}-{YYYYMMDD}-{lang}.xlsx` — one file per selected format, plus the same files with `-en` (English companion, `workflow-steps.md` Step 6) when `lang` ≠ `en`
+- Default: `<base>/specs/{object_name}-v{ver}-{lang}.{md|html}` (versioned, history in `{object_name}-{lang}.history.json` — see [`edit-mode.md`](edit-mode.md)) and `<base>/specs/{object_name}-{YYYYMMDD}-{lang}.xlsx` — one file per selected format, plus the same files with `-en` (English companion, `workflow-steps.md` Step 6) when `lang` ≠ `en`
+- `<base>` = the artifact base per [`../../common/multi-profile-artifact-resolution.md`](../../common/multi-profile-artifact-resolution.md) (`.sc4sap/work/<alias>/` with an active profile), so each system keeps its own specs, like the manuals. Specs from before this rule stay in `.sc4sap/specs/`; continue one there only when the user asks (copy its `.md` and history into `<base>/specs/` first).
 - Language: ko / en / ja (infer from user's current language; confirm once).
 
 **Stop condition**: every dimension above has a concrete answer OR user explicitly says "skip remaining, use defaults".
@@ -131,12 +132,12 @@ Per-step model allocation. The main thread follows the session model (`model: in
 Spec generated: ZSDR_OPEN_ORDER_ALV  v1.0
 Depth: L2 Standard · Format: markdown, html · Lang: ko
 Sections: 9 · Tables referenced: 6 · Screens: 1 · GUI status: 1
-Files: .sc4sap/specs/ZSDR_OPEN_ORDER_ALV-v1.0-ko.md
-       .sc4sap/specs/ZSDR_OPEN_ORDER_ALV-v1.0-ko.html      (editable: Edit → Save → …-edited.html)
-       .sc4sap/specs/ZSDR_OPEN_ORDER_ALV-ko.history.json
-       .sc4sap/specs/ZSDR_OPEN_ORDER_ALV-v1.0-en.md        (English companion)
-       .sc4sap/specs/ZSDR_OPEN_ORDER_ALV-v1.0-en.html
-       .sc4sap/specs/ZSDR_OPEN_ORDER_ALV-en.history.json
+Files: .sc4sap/work/DEV1/specs/ZSDR_OPEN_ORDER_ALV-v1.0-ko.md
+       .sc4sap/work/DEV1/specs/ZSDR_OPEN_ORDER_ALV-v1.0-ko.html      (editable: Edit → Save → …-edited.html)
+       .sc4sap/work/DEV1/specs/ZSDR_OPEN_ORDER_ALV-ko.history.json
+       .sc4sap/work/DEV1/specs/ZSDR_OPEN_ORDER_ALV-v1.0-en.md        (English companion)
+       .sc4sap/work/DEV1/specs/ZSDR_OPEN_ORDER_ALV-v1.0-en.html
+       .sc4sap/work/DEV1/specs/ZSDR_OPEN_ORDER_ALV-en.history.json
 Edited copy back from a reader? Hand over the …-edited.html — it is imported as v1.1 (edit-mode.md § Import).
 
 Top-level summary:
