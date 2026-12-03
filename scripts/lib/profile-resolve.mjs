@@ -169,11 +169,14 @@ export function readActiveConfigJson(workspaceDir) {
   }
 }
 
-// Normalize SAP_TIER — enum DEV | QA | PRD. Non-canonical values default to DEV.
+// Normalize SAP_TIER — enum DEV | QA | PRD. An unset or empty value is DEV (the documented default).
+// A value that is set but not one of the three (QAS, PROD, a typo) fails closed to PRD, the most
+// restricted tier, so a hand-edited sap.env can never unlock writes by accident.
 export function normalizeTier(value) {
-  const v = String(value || '').trim().toUpperCase();
+  const v = String(value ?? '').trim().replace(/^["']|["']$/g, '').trim().toUpperCase();
+  if (v === '') return 'DEV';
   if (v === 'DEV' || v === 'QA' || v === 'PRD') return v;
-  return 'DEV';
+  return 'PRD';
 }
 
 // Theme for SAP screen mockups (program-to-spec / program-to-manual):

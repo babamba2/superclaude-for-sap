@@ -18,9 +18,17 @@ function workspace(tier: string) {
   writeFileSync(join(ws, '.sc4sap', 'active-profile.txt'), `P-${tier}`);
   return { home, ws };
 }
-const spaces = { DEV: workspace('DEV'), QA: workspace('QA'), PRD: workspace('PRD') };
+const spaces: Record<string, { home: string; ws: string }> = {
+  DEV: workspace('DEV'),
+  QA: workspace('QA'),
+  PRD: workspace('PRD'),
+  // a hand-edited tier that is none of the three: must lock like PRD, never read as DEV
+  QAS: workspace('QAS'),
+  PROD: workspace('PROD'),
+  TYPO: workspace('dve'),
+};
 
-function decide(tier: 'DEV' | 'QA' | 'PRD', tool: string) {
+function decide(tier: string, tool: string) {
   const { home, ws } = spaces[tier];
   const r = spawnSync(process.execPath, [HOOK], {
     cwd: ws,
@@ -56,6 +64,16 @@ describe('tier-readonly-guard', () => {
   it('leaves the form reads alone everywhere', () => {
     for (const tool of ['GetAdobeFormContent', 'GetSmartFormContent']) {
       for (const tier of ['DEV', 'QA', 'PRD'] as const) expect(decide(tier, tool)).toBe('allow');
+    }
+  });
+
+  it('fails closed: a SAP_TIER that is set but unknown (QAS, PROD, a typo) locks like PRD', () => {
+    for (const tier of ['QAS', 'PROD', 'TYPO']) {
+      expect(decide(tier, 'CreateClass')).toBe('deny');
+      expect(decide(tier, 'RunClass')).toBe('deny');
+      expect(decide(tier, 'RenderSmartForm')).toBe('deny');
+      expect(decide(tier, 'GetStandardText')).toBe('deny');
+      expect(decide(tier, 'RunUnitTest')).toBe('deny'); // the QA-only allowance must not apply
     }
   });
 

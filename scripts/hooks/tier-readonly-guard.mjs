@@ -103,9 +103,11 @@ function parseDotenvTier(envFilePath) {
       const key = line.slice(0, eq).trim();
       if (key !== 'SAP_TIER') continue;
       const value = line.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
-      const v = value.toUpperCase();
+      const v = value.trim().toUpperCase();
       if (v === 'DEV' || v === 'QA' || v === 'PRD') return v;
-      return 'DEV';
+      // Set but unknown (QAS, PROD, typo): fail closed to the most restricted tier. An empty value
+      // counts as unset (DEV, the documented default).
+      return v === '' ? 'DEV' : 'PRD';
     }
   } catch {
     return null;
