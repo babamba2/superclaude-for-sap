@@ -282,6 +282,9 @@ export function receiptMarkdown(r) {
  * reached by walking up, `~/.sc4sap/` is the global profile store, not this project.
  */
 export function projectRoot(start) {
+  // SC4SAP_WORKSPACE_DIR pins the project folder for the hooks, receipt and pt scripts alike (shared pointer, user request 2026-12-08).
+  const o = (process.env.SC4SAP_WORKSPACE_DIR || '').trim();
+  if (o) return resolve(o);
   let first = resolve(start || process.cwd());
   // A cwd inside a `.sc4sap` tree (e.g. `.sc4sap/program/ZPROG`) must resolve to the
   // project that owns that tree — never to a stray nested `.sc4sap` another hook created there.

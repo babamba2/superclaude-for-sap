@@ -70,6 +70,9 @@ function sc4sapHome() {
 }
 
 function walkUpForProject(start) {
+  // SC4SAP_WORKSPACE_DIR set → that folder is the project, no walk-up (shared pointer, user request 2026-12-08).
+  const o = (process.env.SC4SAP_WORKSPACE_DIR || '').trim();
+  if (o) return resolve(o);
   let dir = start;
   for (let i = 0; i < 8; i++) {
     if (existsSync(join(dir, '.sc4sap'))) return dir;

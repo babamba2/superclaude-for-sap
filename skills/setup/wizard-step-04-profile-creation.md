@@ -101,8 +101,10 @@ Expected JSON: `{ ok, alias, tier, profileDir, passwordStored: "keychain"|"plain
 ## 4.7 — Write active-profile pointer
 
 ```bash
-printf '%s' "$alias" > "$PWD/.sc4sap/active-profile.txt"
+printf '%s' "$alias" > "${SC4SAP_WORKSPACE_DIR:-$PWD}/.sc4sap/active-profile.txt"
 ```
+
+`SC4SAP_WORKSPACE_DIR` (set by the desktop apps) pins this client's own pointer folder; unset → `$PWD` as before.
 
 No config.json is written in the project folder (decision §4.3 — legacy files are deleted by migration, fresh installs never create one).
 

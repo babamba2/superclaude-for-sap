@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 ### Added
 - **ECC dispatcher**: row counts (`TABLE_READ count_only`), dictionary views read after every base table passed the read rules, and `REMOTE_COUNT` (row count of a table of another system). Reinstall `ZMCP_ADT_DISPATCH` to use them.
 - **Screen themes** `quartz` and `belize` for the SAP screen mockups.
+- **`SC4SAP_WORKSPACE_DIR`**: when set, the resolver, hooks, profile CLI and MCP bridge read and write the active-profile pointer in that folder instead of the cwd, so clients sharing a folder keep their own SAP system. Unset = unchanged.
 
 ### Changed
 - MCP pin `c66b6dd` → `6d15bdb`: row counts, and the table blocklist for the base tables of views.

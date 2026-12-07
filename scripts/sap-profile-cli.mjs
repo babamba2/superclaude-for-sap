@@ -715,7 +715,9 @@ async function cmdKeychainDelete() {
 
 async function main() {
   const [, , cmd, ...rest] = process.argv;
-  const cwd = process.cwd();
+  // SC4SAP_WORKSPACE_DIR set → read/write this client's pointer there, not in the shared cwd (user request 2026-12-08).
+  const wsOverride = (process.env.SC4SAP_WORKSPACE_DIR || '').trim();
+  const cwd = wsOverride ? resolve(wsOverride) : process.cwd();
   try {
     switch (cmd) {
       case 'list': return await cmdList(cwd);

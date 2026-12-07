@@ -15,7 +15,7 @@ import path from 'node:path';
 import os from 'node:os';
 import readline from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
-import { resolveSapEnvPath } from './lib/profile-resolve.mjs';
+import { resolveSapEnvPath, workspaceOverride } from './lib/profile-resolve.mjs';
 
 // ───── ANSI helpers ─────────────────────────────────────────────────────────
 const NC = process.env.NO_COLOR === '1';
@@ -134,7 +134,8 @@ async function main() {
     filePath = path.resolve(args[fileArgIdx + 1]);
   } else {
     const hit = resolveSapEnvPath(process.cwd());
-    filePath = hit?.path || path.resolve(process.cwd(), '.sc4sap', 'sap.env');
+    // Legacy fallback follows SC4SAP_WORKSPACE_DIR when set (shared pointer, user request 2026-12-08).
+    filePath = hit?.path || path.resolve(workspaceOverride() || process.cwd(), '.sc4sap', 'sap.env');
   }
 
   if (!fs.existsSync(filePath)) {

@@ -97,7 +97,16 @@ function resolveActiveProfileEnv(cwd) {
   return fs.existsSync(envPath) ? envPath : null;
 }
 
-const CWD = process.cwd();
+// SC4SAP_WORKSPACE_DIR pins this client's pointer folder instead of the shared cwd
+// (shared pointer, user request 2026-12-08). Unset/empty → process.cwd() as before.
+const WS_OVERRIDE = (process.env.SC4SAP_WORKSPACE_DIR || '').trim();
+const WORKSPACE_OVERRIDE = WS_OVERRIDE ? path.resolve(WS_OVERRIDE) : null;
+const CWD = WORKSPACE_OVERRIDE || process.cwd();
+// a missing folder stops here, before any env fallback: another sap.env would be another system
+if (WORKSPACE_OVERRIDE && !fs.existsSync(WORKSPACE_OVERRIDE)) {
+  console.error(`[sc4sap] SC4SAP_WORKSPACE_DIR does not exist: ${WORKSPACE_OVERRIDE}`);
+  process.exit(1);
+}
 const PROFILE_ENV = resolveActiveProfileEnv(CWD);
 const CWD_ENV = path.join(CWD, '.sc4sap', 'sap.env');
 const PLUGIN_ENV = path.join(PLUGIN_ROOT, '.sc4sap', 'sap.env');
@@ -391,5 +400,9 @@ if (!process.env.MCP_OUTPUT_DIR) {
     ? path.join(CWD, '.sc4sap', 'work', alias, 'mcp-output')
     : path.join(CWD, '.sc4sap', 'work', 'mcp-output');
 }
+
+// Vendor loadActiveProfile / ReloadProfile read <process.cwd()>/.sc4sap/active-profile.txt;
+// chdir to SC4SAP_WORKSPACE_DIR so they follow it without a vendor edit (shared pointer, 2026-12-08).
+if (WORKSPACE_OVERRIDE) process.chdir(WORKSPACE_OVERRIDE); // its existence was checked at the top
 
 require(LAUNCHER);
