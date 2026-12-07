@@ -12,6 +12,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 ### Changed
 - MCP pin `c66b6dd` → `6d15bdb`: row counts, and the table blocklist for the base tables of views.
 
+### Fixed
+- **SPRO extraction read tables that do not exist.** `extract-spro.mjs` cut the first two characters off every `V_` name, and many catalog names in `configs/*/spro.md` were no SAP object at all (no view in DD25L, no table in DD02L on ECC or S/4). The script now resolves each name through the DDIC first (`scripts/lib/spro-ddic.mjs`): a view is read through its DD25L base table, a name that is neither a view nor a table is listed in `errors[]` with `kind: "catalog"` and not read. `--check` resolves the names only and writes `spro-check.json`. The catalogs now name real tables, or `-` for an IMG activity without one.
+- `extract-spro.mjs`: `all` picked no module (`require` in an ES module); `configs/common/spro.md` was read from its System column because the `Description / 설명` header was not recognised; a refused read was reported as a JSON parse error instead of the server's message; a namespaced name (`/SCMTMS/C_TORTY`) was split on its own slashes and dropped without a warning; tables shaped like a transaction code (`TKA01`, `TQ30`, `TCO43`) were skipped as one. On an ECC test system `all` now reads 327 of 330 tables (was 96 failures).
+
 ## [1.1.1] — 2026-11-25
 
 Object version history through MCP. Needs MCP **4.16.0** (pin below).

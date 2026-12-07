@@ -4,22 +4,27 @@
  *
  * Reads SPRO table lists from configs/{MODULE}/spro.md,
  * queries each table via the running MCP server's GetSqlQuery tool,
- * and writes results to .sc4sap/spro-config.json.
+ * and writes results to .sc4sap/spro-config.json. Catalog names are resolved
+ * through the DDIC first (scripts/lib/spro-ddic.mjs): a maintenance view is read
+ * through its DD25L base table, and a name that is neither a view nor a table is
+ * reported as a catalog error (errors[].kind = 'catalog') instead of being read.
  *
  * Usage:
  *   node scripts/extract-spro.mjs [modules...]
  *   node scripts/extract-spro.mjs SD MM FI CO
  *   node scripts/extract-spro.mjs all
+ *   node scripts/extract-spro.mjs --check all   # resolve names only, write spro-check.json
  *
  * Requires: MCP server running (bridge/mcp-server.cjs) —
  * this script connects to it via the MCP client SDK.
  */
 
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, statSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { resolveDdicNames } from './lib/spro-ddic.mjs';
 import { resolveArtifactBase, resolveSapEnvPath } from './lib/profile-resolve.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -36,23 +41,26 @@ const getOutputFile = () => isSingleModule()
   : resolve(OUTPUT_DIR, 'spro-config.json');
 const BRIDGE = resolve(ROOT, 'bridge', 'mcp-server.cjs');
 
-// Parse args
-let selectedModules = process.argv.slice(2);
+// Parse args. `--check` resolves every catalog name against the DDIC and reports
+// the ones that are neither a view nor a table, without reading any rows.
+const argv = process.argv.slice(2);
+const CHECK_ONLY = argv.includes('--check');
+let selectedModules = argv.filter((a) => a !== '--check');
 if (selectedModules.length === 0 || selectedModules[0] === 'all') {
   selectedModules = readdirSync(CONFIGS_DIR).filter(d => {
-    try { return require('fs').statSync(resolve(CONFIGS_DIR, d)).isDirectory(); } catch { return false; }
+    try { return statSync(resolve(CONFIGS_DIR, d)).isDirectory(); } catch { return false; }
   });
 }
-
-console.log(`[spro] Modules: ${selectedModules.join(', ')}`);
 
 // SAP DDIC table name whitelist — uppercase letter start, A-Z / 0-9 / _ only, 2..30 chars.
 // Anything else is refused before reaching GetSqlQuery. Defends against malicious or
 // malformed entries in configs/{MODULE}/spro.md flowing into a raw SQL string.
-const TABLE_NAME_RE = /^[A-Z][A-Z0-9_]{1,29}$/;
+// An optional /NAMESPACE/ prefix is allowed (e.g. /SCMTMS/C_TORTY in configs/TM).
+const TABLE_NAME_RE = /^(?:\/[A-Z0-9_]{1,10}\/)?[A-Z][A-Z0-9_]*$/;
 
 function isValidTableName(name) {
-  return typeof name === 'string' && TABLE_NAME_RE.test(name);
+  // 30 = DDIC table name length limit (DD02L-TABNAME), namespace included.
+  return typeof name === 'string' && name.length >= 2 && name.length <= 30 && TABLE_NAME_RE.test(name);
 }
 
 // Resolve active SAP version (S4 | ECC | null) from the active profile's
@@ -127,7 +135,8 @@ function parseTablesFromSproMd(modulePath) {
     // Header row — recompute column roles.
     const lower = cells.map((c) => c.toLowerCase());
     const hdrTable = lower.findIndex((c) => c === 'table/view' || c === 'table');
-    const hdrDesc = lower.findIndex((c) => c === 'description');
+    // Bilingual headers ("Description / 설명", configs/common) count as the description column too.
+    const hdrDesc = lower.findIndex((c) => c === 'description' || c.startsWith('description /'));
     if (hdrTable >= 0 && hdrDesc >= 0) {
       tableIdx = hdrTable;
       descIdx = hdrDesc;
@@ -141,13 +150,17 @@ function parseTablesFromSproMd(modulePath) {
 
     if (!systemMatches(systemCol)) continue;
 
-    // Handle entries like "T077D / TONR" — take first valid table name.
-    // Skip transaction codes (VN01, KANK, KONK) and pure number ranges.
-    const parts = tableCol.split('/').map((p) => p.trim());
+    // Handle entries like "T077D / TONR" — take the first name of the cell.
+    // A namespaced name (/SCMTMS/C_TORTY) carries its own slashes — split those cells on " / " only.
+    const parts = (tableCol.startsWith('/') ? tableCol.split(/\s+\/\s+/) : tableCol.split('/')).map((p) => p.trim());
     for (const part of parts) {
-      // Strip V_ prefix for the query — we'll query the base table.
-      const raw = part.startsWith('V_') ? part.slice(2) : part;
-      if (/^[A-Z]{2,4}\d{2}$/.test(part)) continue; // e.g., VN01
+      // Keep the catalog name as written (view or table); resolveDdicNames()
+      // maps a maintenance view to its base table from DD25L before any read.
+      // No shape-based transaction-code skip: TKA01 / TQ30 look like VN01 but are tables.
+      // A transaction code left in a catalog surfaces as "not in the DDIC" instead.
+      const raw = part;
+      // "-" marks an IMG activity with no readable table (transaction-only or framework config).
+      if (/^[-–—]$/.test(raw)) break;
       const tableName = raw.toUpperCase();
       if (!isValidTableName(tableName)) {
         if (raw) console.warn(`[spro] Rejected invalid table name from ${modulePath}: ${JSON.stringify(raw)}`);
@@ -178,6 +191,9 @@ async function queryTable(client, tableName) {
       },
     });
 
+    // A refused or failed call carries the server's message as plain text — keep it
+    // instead of letting JSON.parse replace it with a syntax error.
+    if (result.isError) return { success: false, error: result.content?.[0]?.text || 'GetSqlQuery failed' };
     if (result.content && result.content[0] && result.content[0].text) {
       const data = JSON.parse(result.content[0].text);
       return {
@@ -189,12 +205,13 @@ async function queryTable(client, tableName) {
     }
     return { success: false, error: 'Empty response' };
   } catch (e) {
-    // If V_ prefixed view failed, it might be queried as base table already
+    // Transport failure or a non-JSON reply; the name itself was resolved via the DDIC.
     return { success: false, error: e.message };
   }
 }
 
 async function main() {
+  console.log(`[spro] Modules: ${selectedModules.join(', ')}${CHECK_ONLY ? ' (check only)' : ''}`);
   // Collect all tables per module
   const moduleData = {};
   const allTables = new Map(); // tableName -> { modules: [], description }
@@ -218,8 +235,7 @@ async function main() {
     }
   }
 
-  const uniqueCount = allTables.size;
-  console.log(`[spro] Total unique tables: ${uniqueCount}`);
+  console.log(`[spro] Catalog names: ${allTables.size}`);
 
   // Start MCP client
   console.log('[spro] Connecting to MCP server...');
@@ -232,11 +248,65 @@ async function main() {
   await client.connect(transport);
   console.log('[spro] Connected.');
 
+  // Map every catalog name to a readable table through the DDIC (DD25L / DD02L).
+  let resolved;
+  try {
+    resolved = await resolveDdicNames(client, [...allTables.keys()]);
+  } catch (e) {
+    // DDIC read refused on this system: fall back to the old guess so extraction still runs.
+    console.warn(`[spro] DDIC lookup failed (${e.message}) — falling back to dropping the V_ prefix`);
+    resolved = new Map([...allTables.keys()].map((n) => [n, { table: n.startsWith('V_') ? n.slice(2) : n, via: 'fallback' }]));
+  }
+
+  const errors = [];
+  const unresolved = [];
+  const readTargets = new Map(); // table -> { modules, description, catalogNames }
+  for (const [name, info] of allTables) {
+    const hit = resolved.get(name);
+    if (!hit?.table) {
+      unresolved.push({ name, modules: info.modules });
+      errors.push({
+        table: name,
+        modules: info.modules,
+        kind: 'catalog',
+        error: 'not in the DDIC — no active view (DD25L) or table (DD02L) by this name; fix configs/<MODULE>/spro.md',
+      });
+      continue;
+    }
+    if (hit.via === 'strip-prefix') {
+      console.warn(`[spro] ${name} is not a view; read ${hit.table} instead — name the table in the catalog`);
+    }
+    const target = readTargets.get(hit.table);
+    if (target) {
+      for (const m of info.modules) if (!target.modules.includes(m)) target.modules.push(m);
+      target.catalogNames.push(name);
+    } else {
+      readTargets.set(hit.table, { modules: [...info.modules], description: info.description, catalogNames: [name] });
+    }
+  }
+  const uniqueCount = readTargets.size;
+  console.log(`[spro] Readable tables: ${uniqueCount} · not in the DDIC: ${unresolved.length}`);
+  for (const u of unresolved) console.log(`  ? ${u.name} (${u.modules.join(', ')})`);
+
+  if (CHECK_ONLY) {
+    const check = {
+      timestamp: new Date().toISOString(),
+      system: SAP_VERSION ?? 'unknown',
+      resolved: Object.fromEntries([...resolved].map(([n, r]) => [n, r])),
+      unresolved,
+    };
+    mkdirSync(OUTPUT_DIR, { recursive: true });
+    const checkFile = resolve(OUTPUT_DIR, isSingleModule() ? `spro-check-${selectedModules[0]}.json` : 'spro-check.json');
+    writeFileSync(checkFile, JSON.stringify(check, null, 2), 'utf-8');
+    console.log(`[spro] Check written: ${checkFile}`);
+    await client.close();
+    process.exit(0);
+  }
+
   // Query tables in batches
   const BATCH_SIZE = 5;
-  const tableNames = [...allTables.keys()];
+  const tableNames = [...readTargets.keys()];
   const results = {};
-  const errors = [];
   let successCount = 0;
   let failCount = 0;
 
@@ -254,7 +324,7 @@ async function main() {
     );
 
     for (const { tableName, result } of batchResults) {
-      const info = allTables.get(tableName);
+      const info = readTargets.get(tableName);
       if (result.success) {
         results[tableName] = {
           description: info.description,
@@ -280,10 +350,13 @@ async function main() {
     const tables = moduleData[mod];
     if (!tables) continue;
 
-    for (const [tableName, desc] of tables) {
-      if (results[tableName]) {
+    for (const [catalogName, desc] of tables) {
+      const tableName = resolved.get(catalogName)?.table;
+      if (tableName && results[tableName] && !moduleResults[mod][tableName]) {
         moduleResults[mod][tableName] = {
           description: desc,
+          // Present only when the catalog names a view: consultants see which IMG entry it came from.
+          ...(catalogName !== tableName ? { catalog_name: catalogName } : {}),
           total_rows: results[tableName].total_rows,
           data: results[tableName].rows,
         };
@@ -303,6 +376,7 @@ async function main() {
       tables_success: successCount,
       tables_failed: failCount,
       total_tables: uniqueCount,
+      catalog_not_in_ddic: unresolved.length,
     },
   };
 

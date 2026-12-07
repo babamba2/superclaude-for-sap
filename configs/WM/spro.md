@@ -21,7 +21,7 @@
 | Define Quant Restrictions | V_T309 | Quant Restrictions definition / 재고 제한 정의 |
 | Define Storage Type Search | V_T310 | Storage Type Search definition / 저장 유형 검색 정의 |
 | Configure Bin Search Strategy | V_T311 | Bin Search Strategy configuration / 빈 검색 전략 설정 |
-| Define Storage Unit Types | V_T315 | Storage Unit Type definition / 저장 단위 유형 정의 |
+| Define Storage Unit Types | T307 | Storage Unit Type definition / 저장 단위 유형 정의 |
 | Define Hazardous Material Indicators | V_T312 | Hazardous Material Indicator definition / 위험 자재 표시자 정의 |
 
 ## Transfer Order Management
@@ -29,18 +29,18 @@
 |------------|-----------|-------------|
 | Define Movement Types for WM | V_T333 | WM Movement Type definition (101, 201, 311...) / WM 이동 유형 정의 (101, 201, 311...) |
 | Define Control Parameters for TO Creation | V_T333C | TO Creation Control Parameter definition / TO 생성 통제 매개변수 정의 |
-| Configure Transfer Order Item Control | V_T333I | Transfer Order Item Control configuration / 이전 지시 항목 통제 설정 |
-| Define Number Ranges for Transfer Orders | NUMKR_WM | Transfer Order Number Range definition / 이전 지시 번호 범위 정의 |
-| Configure Confirmation Requirements | V_T333K | Confirmation Requirements configuration / 확인 요구사항 설정 |
-| Define Printer Determination for TO | V_T333D | TO Printer Determination definition / TO 프린터 결정 정의 |
+| Configure Transfer Order Item Control | - | Transfer Order Item Control configuration / 이전 지시 항목 통제 설정 |
+| Define Number Ranges for Transfer Orders | NRIV | Transfer Order Number Range definition / 이전 지시 번호 범위 정의 |
+| Configure Confirmation Requirements | - | Confirmation Requirements configuration / 확인 요구사항 설정 |
+| Define Printer Determination for TO | T329D | TO Printer Determination definition / TO 프린터 결정 정의 |
 
 ## Putaway/Picking Strategies
 | Config Name | Table/View | Description |
 |------------|-----------|-------------|
-| Define Putaway Strategies | V_T334 | Putaway Strategy definition (Open storage, Fixed bin, Next empty bin...) / 입고 전략 정의 (Open storage, Fixed bin, Next empty bin...) |
+| Define Putaway Strategies | T331 | Putaway Strategy definition (Open storage, Fixed bin, Next empty bin...) / 입고 전략 정의 (Open storage, Fixed bin, Next empty bin...) |
 | Define Picking Strategies | V_T335 | Picking Strategy definition (FIFO, FEFO, Fixed bin...) / 피킹 전략 정의 (FIFO, FEFO, Fixed bin...) |
 | Configure Stock Removal Strategy | V_T336 | Stock Removal Strategy configuration / 재고 제거 전략 설정 |
-| Define Bulk Storage Indicators | V_T337 | Bulk Storage Indicator definition / 벌크 저장 표시자 정의 |
+| Define Bulk Storage Indicators | T338 | Bulk Storage Indicator definition / 벌크 저장 표시자 정의 |
 | Configure Addition to Existing Stock | V_T338 | Addition to Existing Stock configuration / 기존 재고 추가 설정 |
 
 ## Interfaces
@@ -54,6 +54,6 @@
 ## Lean Warehouse Management
 | Config Name | Table/View | Description |
 |------------|-----------|-------------|
-| Activate Lean WM | V_T320L | Lean WM activation / 린 WM 활성화 |
-| Define Lean WM Movement Types | V_T333L | Lean WM Movement Type definition / 린 WM 이동 유형 정의 |
-| Configure Automatic TO Creation | V_T344 | Automatic TO Creation configuration / 자동 TO 생성 설정 |
+| Activate Lean WM | - | Lean WM activation / 린 WM 활성화 |
+| Define Lean WM Movement Types | - | Lean WM Movement Type definition / 린 WM 이동 유형 정의 |
+| Configure Automatic TO Creation | T344 | Automatic TO Creation configuration / 자동 TO 생성 설정 |

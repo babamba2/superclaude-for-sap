@@ -13,7 +13,7 @@ SPRO customizing shared across all SAP modules.
 | Define Language | ECC/S4 | T002 | Language definition / 언어 정의 | - |
 | Define Company | ECC/S4 | T880 | Company (trading partner) / 회사 정의 | - |
 | Define Company Code | ECC/S4 | T001 | Company Code / 회사코드 정의 | OX02 |
-| Assign Company Code to Company | ECC/S4 | T001_ASSIGN | Assignment / 배정 | - |
+| Assign Company Code to Company | ECC/S4 | T001 | Assignment / 배정 | - |
 | Define Business Area | ECC/S4 | TGSB | Business Area / 사업 영역 정의 | - |
 | Define Functional Area | ECC/S4 | TFKB | Functional Area / 기능 영역 정의 | - |
 | Define Segment | ECC/S4 | FAGL_SEGM | Segment / 세그먼트 정의 | - |
@@ -56,7 +56,7 @@ SPRO customizing shared across all SAP modules.
 | Config | System | Table | Description / 설명 | TCode |
 |--------|--------|-------|--------------------|-------|
 | Define Fiscal Year Variant | ECC/S4 | T009 | Fiscal Year Variant / 회계 연도 변형 | OB29 |
-| Assign Fiscal Year Variant to CoCd | ECC/S4 | T001_GJ | Assignment to Company Code / 회사코드에 배정 | - |
+| Assign Fiscal Year Variant to CoCd | ECC/S4 | T001 | Assignment to Company Code / 회사코드에 배정 | - |
 
 ## Logical System / ALE Cross-System / 논리적 시스템 및 ALE
 
@@ -65,7 +65,7 @@ SPRO customizing shared across all SAP modules.
 | Define Logical System | ECC/S4 | TBDLS | Logical System / 논리적 시스템 | BD54 |
 | Assign Logical System to Client | ECC/S4 | T000 | Client-Logical System Link / 클라이언트 연결 | SCC4 |
 | Maintain Distribution Model | ECC/S4 | TBD62 | Distribution Model / 배포 모델 | BD64 |
-| RFC Destination Configuration | ECC/S4 | RFCDES | RFC Destinations / RFC 대상 | SM59 |
+| RFC Destination Configuration | ECC/S4 | - | RFC Destinations (RFCDES — closed to table reads on every profile) / RFC 대상 | SM59 |
 
 ## Output / Message Control / 출력 및 메시지 제어
 
@@ -78,7 +78,7 @@ SPRO customizing shared across all SAP modules.
 
 | Config | System | Table | Description / 설명 | TCode |
 |--------|--------|-------|--------------------|-------|
-| Define Address Check | ECC/S4 | SAD_ADRCHK | Address Validation / 주소 검증 | - |
+| Define Address Check | ECC/S4 | - | Address Validation / 주소 검증 | - |
 | Define Communication Types | ECC/S4 | T77S0 | Communication types / 통신 유형 | - |
 
 ## Authorization / 권한
@@ -86,7 +86,7 @@ SPRO customizing shared across all SAP modules.
 | Config | System | Table | Description / 설명 | TCode |
 |--------|--------|-------|--------------------|-------|
 | Define Authorization Object | ECC/S4 | TOBJ | Authorization Object Def / 권한 객체 정의 | SU21 |
-| Maintain Profiles (generated via PFCG) | ECC/S4 | AGR_* | Role-based profiles / 역할 기반 프로파일 | PFCG |
+| Maintain Profiles (generated via PFCG) | ECC/S4 | - | Role-based profiles / 역할 기반 프로파일 | PFCG |
 
 ## Client Administration / 클라이언트 관리
 
