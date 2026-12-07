@@ -15,7 +15,7 @@
  *
  * Block matrix (Strict) — same as MCP server readonlyGuard:
  *   PRD: Create_, Update_, Delete_, Patch_, Write_, Activate_,
- *        RunUnitTest, RuntimeRun{Program,Class}WithProfiling,
+ *        RunUnitTest, RunClass, RuntimeRun{Program,Class}WithProfiling,
  *        RuntimeCreateProfilerTraceParameters,
  *        RenderSmartForm, RenderAdobeForm (they run the form's code),
  *        GetStandardText (reads SO10 text by name)
@@ -47,6 +47,8 @@ const RUNTIME_EXEC = new Set([
   'RunUnitTest',
   'RuntimeRunProgramWithProfiling',
   'RuntimeRunClassWithProfiling',
+  // Runs a console class (IF_OO_ADT_CLASSRUN) and returns its output.
+  'RunClass',
   // Sets up a server-side profiler trace. Grouped with the runs it configures:
   // those are already blocked on QA/PRD, so nothing usable is lost by blocking
   // the setup call too.
@@ -101,9 +103,11 @@ function parseDotenvTier(envFilePath) {
       const key = line.slice(0, eq).trim();
       if (key !== 'SAP_TIER') continue;
       const value = line.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
-      const v = value.toUpperCase();
+      const v = value.trim().toUpperCase();
       if (v === 'DEV' || v === 'QA' || v === 'PRD') return v;
-      return 'DEV';
+      // Set but unknown (QAS, PROD, typo): fail closed to the most restricted tier. An empty value
+      // counts as unset (DEV, the documented default).
+      return v === '' ? 'DEV' : 'PRD';
     }
   } catch {
     return null;

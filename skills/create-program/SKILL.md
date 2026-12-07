@@ -88,7 +88,7 @@ Outputs:
 </Preflight_SAP_Version_Check>
 
 <Inventory_Lookups>
-**Runs immediately after package + module are resolved during the interview** (Phase 1 dimension #6) and feeds every downstream phase. Two sequential inventory passes: **CBO Inventory** (reusable Z*/Y* objects in the target package — delegated to `sap-stocker` on cache miss) then **Customization Inventory** (existing BAdI impls / CMOD projects / form-based exits / appends per module).
+**Runs immediately after package + module are resolved during the interview** (Phase 1 dimension #6) and feeds every downstream phase. Three sequential passes: **CBO Inventory** (reusable Z*/Y* objects in the target package — delegated to `sap-stocker` on cache miss), **CBO Graph Lookup** (the existing writers and readers of the tables the program will change or read — local graph, [`common/cbo-graph-lookup.md`](../../common/cbo-graph-lookup.md)), then **Customization Inventory** (existing BAdI impls / CMOD projects / form-based exits / appends per module).
 
 Full procedure (when-to-stock, three-option prompt, dispatch template, persistence paths, reuse-gating rules) lives in **[`inventory-lookups.md`](inventory-lookups.md)**. Read and follow literally. Output files consumed by planner / writer / executor:
 - `.sc4sap/program/{PROG}/cbo-context.md`
@@ -103,6 +103,10 @@ Full procedure — two-stage rule, lead agents, dimension lists, skip rules, gat
 **One-line summary**:
 > Phase 1A `sap-{module}-consultant` interviews business context (purpose / reason / company rules / reference assets / standard-SAP alternatives) → file `module-interview.md`, gate ≤ 5% → Phase 1B `sap-analyst` + `sap-architect` interview technical dimensions (purpose-type / paradigm / display / screen / data / package / test) → file `interview.md`, gate ≤ 5% → proceed to `<Spec_Approval_Gate>`. Phase 1B never starts before 1A closes; Phase 2 planner refuses to run if either file is missing.
 </Interview_Gating>
+
+<Requirement_Files>
+`Requirement:` (or the arguments) may name several files, one per line, next to written text: read every file before Phase 1A — files and text together are the requirement — cite file and section in `module-interview.md` / `spec.md`, and ask when a file cannot be read.
+</Requirement_Files>
 
 <Spec_Approval_Gate>
 **MANDATORY — never skip, never shortcut.** After `<Interview_Gating>` closes (ambiguity ≤ 5%) and Phase 2 (Planning) produces `plan.md`, the skill MUST run a spec-approval gate before any `Create*` / `Update*` MCP call.

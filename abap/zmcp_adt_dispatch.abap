@@ -22,7 +22,12 @@ FUNCTION zmcp_adt_dispatch
 * Supported actions:
 *   DYNPRO_INSERT  - Create screen (RPY_DYNPRO_INSERT)
 *   DYNPRO_READ    - Read screen (RPY_DYNPRO_READ)
-*   DYNPRO_DELETE  - Delete screen (RPY_DYNPRO_DELETE)
+*   DYNPRO_DELETE  - Delete screen (RS_SCRP_DELETE)
+*   Both screen writes take `transport` and record LIMU DYNP on it first
+*   (FORM dynpro_corr), so no transport dialog opens in the RFC session.
+*   TEXTPOOL_CORR  - Record LIMU REPT <program> on `transport` before
+*                    ZMCP_ADT_TEXTPOOL writes the text pool (INSERT TEXTPOOL
+*                    never records anything itself) (FORM textpool_corr)
 *   CUA_FETCH      - Read GUI status (RS_CUA_INTERNAL_FETCH)
 *   CUA_WRITE      - Write GUI status (RS_CUA_INTERNAL_WRITE)
 *   CUA_DELETE     - Delete GUI status (RS_CUA_DELETE)
@@ -32,6 +37,10 @@ FUNCTION zmcp_adt_dispatch
 *                  for RFC clients (NCo backend) (FORM fm_proxy)
 * REMOTE_READ    - read-only rows of one table in another system through an
 *                  SM59 ABAP destination with RFC_READ_TABLE (FORM remote_read)
+*   REMOTE_COUNT   — rows of one table in another system through an SM59
+*                  destination (EM_GET_NUMBER_OF_ENTRIES) (FORM remote_count)
+* MSAG_UPDATE    - add / change / delete messages of a Z/Y message class,
+*                  forwards to ZMCP_MSAG_UPDATE (FORM msag_update)
 
   CLEAR: ev_subrc, ev_message, ev_result.
 
@@ -45,6 +54,9 @@ FUNCTION zmcp_adt_dispatch
                               CHANGING ev_subrc ev_message ev_result.
         WHEN 'DYNPRO_DELETE'.
           PERFORM dynpro_delete USING iv_params
+                                CHANGING ev_subrc ev_message ev_result.
+        WHEN 'TEXTPOOL_CORR'.
+          PERFORM textpool_corr USING iv_params
                                 CHANGING ev_subrc ev_message ev_result.
         WHEN 'CUA_FETCH'.
           PERFORM cua_fetch USING iv_params
@@ -63,6 +75,12 @@ FUNCTION zmcp_adt_dispatch
                            CHANGING ev_subrc ev_message ev_result.
         WHEN 'REMOTE_READ'.
           PERFORM remote_read USING iv_params
+                              CHANGING ev_subrc ev_message ev_result.
+        WHEN 'REMOTE_COUNT'.
+          PERFORM remote_count USING iv_params
+                              CHANGING ev_subrc ev_message ev_result.
+        WHEN 'MSAG_UPDATE'.
+          PERFORM msag_update USING iv_params
                               CHANGING ev_subrc ev_message ev_result.
         WHEN OTHERS.
           ev_subrc = 4.
@@ -87,8 +105,9 @@ ENDFUNCTION.
 *   FIELDS_TO_CONTAINERS TYPE DYFATC_TAB, FLOW_LOGIC LIKE RPY_DYFLOW
 *   (one component LINE CHAR 72) - all mandatory; PARAMS optional.
 * SUPPRESS_EXIST_CHECKS = 'X', so an existing
-* screen is overwritten (UpdateScreen deletes it first anyway). Because
-* that flag also skips the TRDIR check, the program is checked here.
+* screen is overwritten in place (UpdateScreen no longer deletes first).
+* Because that flag also skips the TRDIR check, the program is checked here.
+* params: transport — request for LIMU DYNP; required outside $ packages.
 FORM dynpro_insert USING iv_params TYPE string
                    CHANGING ev_subrc   TYPE i
                             ev_message TYPE string
@@ -103,7 +122,13 @@ FORM dynpro_insert USING iv_params TYPE string
           program     TYPE string,
           dynpro      TYPE string,
           dynpro_data TYPE string,
+          transport   TYPE string,
         END OF ls_input.
+
+  DATA: lv_prog     TYPE syrepid,
+        lv_dynnr    TYPE sydynnr,
+        lv_korrnum  TYPE trkorr,
+        lv_use_korr TYPE c LENGTH 1.
 
   DATA: BEGIN OF ls_dynpro,
           header               TYPE rpy_dyhead,
@@ -134,6 +159,7 @@ FORM dynpro_insert USING iv_params TYPE string
   IF ls_dynpro-header-screen IS INITIAL.
     ls_dynpro-header-screen = ls_input-dynpro.
   ENDIF.
+  ls_dynpro-header-screen = |{ ls_dynpro-header-screen ALPHA = IN WIDTH = 4 }|.
   TRANSLATE ls_dynpro-header-program TO UPPER CASE.
 
   SELECT SINGLE name FROM trdir INTO lv_name
@@ -158,10 +184,24 @@ FORM dynpro_insert USING iv_params TYPE string
     APPEND ls_flow TO lt_flow.
   ENDLOOP.
 
+  lv_prog  = ls_dynpro-header-program.
+  lv_dynnr = ls_dynpro-header-screen.
+  PERFORM dynpro_corr USING lv_prog lv_dynnr ls_input-transport
+                      CHANGING ev_subrc ev_message lv_korrnum.
+  IF ev_subrc <> 0.
+    RETURN.
+  ENDIF.
+  IF lv_korrnum IS NOT INITIAL.
+    lv_use_korr = abap_true.
+  ENDIF.
+
+  CLEAR sy-msgid.
   CALL FUNCTION 'RPY_DYNPRO_INSERT'
     EXPORTING
-      header                 = ls_dynpro-header
-      suppress_exist_checks  = abap_true
+      header                   = ls_dynpro-header
+      suppress_exist_checks    = abap_true
+      corrnum                  = lv_korrnum
+      use_corrnum_immediatedly = lv_use_korr
     TABLES
       containers             = ls_dynpro-containers
       fields_to_containers   = ls_dynpro-fields_to_containers
@@ -269,31 +309,299 @@ FORM dynpro_delete USING iv_params TYPE string
                             ev_result  TYPE string.
 
   DATA: BEGIN OF ls_input,
-          program TYPE string,
-          dynpro  TYPE string,
+          program   TYPE string,
+          dynpro    TYPE string,
+          transport TYPE string,
         END OF ls_input.
+
+  DATA: lv_prog    TYPE syrepid,
+        lv_dynnr   TYPE sydynnr,
+        lv_korrnum TYPE trkorr,
+        lv_sap_msg TYPE string.
 
   /ui2/cl_json=>deserialize(
     EXPORTING json = iv_params
     CHANGING  data = ls_input ).
 
-  CALL FUNCTION 'RPY_DYNPRO_DELETE'
+  lv_prog  = to_upper( ls_input-program ).
+  lv_dynnr = |{ ls_input-dynpro ALPHA = IN WIDTH = 4 }|.
+
+  " RS_SCRP_DELETE runs with SUPPRESS_CHECKS = 'X': its own checks open a
+  " confirmation popup and re-lock the program that the MCP caller already
+  " holds. Existence is checked here instead.
+  SELECT SINGLE prog FROM d020s INTO lv_prog
+    WHERE prog = lv_prog AND dnum = lv_dynnr.
+  IF sy-subrc <> 0.
+    ev_subrc   = 4.
+    ev_message = |Screen { lv_prog }/{ lv_dynnr } does not exist|.
+    RETURN.
+  ENDIF.
+
+  PERFORM dynpro_corr USING lv_prog lv_dynnr ls_input-transport
+                      CHANGING ev_subrc ev_message lv_korrnum.
+  IF ev_subrc <> 0.
+    RETURN.
+  ENDIF.
+
+  CLEAR sy-msgid.
+  CALL FUNCTION 'RS_SCRP_DELETE'
     EXPORTING
-      progname         = CONV syrepid( to_upper( ls_input-program ) )
-      dynnr            = CONV sydynnr( ls_input-dynpro )
+      dynnr                  = lv_dynnr
+      progname               = lv_prog
+      suppress_checks        = abap_true
+      with_popup             = space
+    CHANGING
+      corrnum                = lv_korrnum
     EXCEPTIONS
-      cancelled        = 1
-      not_found        = 2
-      permission_error = 3
-      OTHERS           = 4.
+      enqueued_by_user       = 1
+      enqueue_system_failure = 2
+      not_executed           = 3
+      not_exists             = 4
+      no_modify_permission   = 5
+      popup_canceled         = 6
+      OTHERS                 = 7.
 
   ev_subrc = sy-subrc.
-  IF sy-subrc <> 0.
-    ev_message = |RPY_DYNPRO_DELETE failed (sy-subrc={ sy-subrc })|.
+  IF ev_subrc <> 0.
+    IF sy-msgid IS NOT INITIAL.
+      MESSAGE ID sy-msgid TYPE 'S' NUMBER sy-msgno
+        WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4 INTO lv_sap_msg.
+    ENDIF.
+    ev_message = |RS_SCRP_DELETE failed (sy-subrc={ ev_subrc }): { lv_sap_msg }|.
   ELSE.
-    ev_message = |Screen { ls_input-program }/{ ls_input-dynpro } deleted|.
+    ev_message = |Screen { lv_prog }/{ lv_dynnr } deleted|.
     ev_result  = '{}'.
   ENDIF.
+
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form DYNPRO_CORR
+*&---------------------------------------------------------------------*
+* Records LIMU DYNP <program><screen> on the caller's request before a
+* screen is written or deleted, without any dialog. RPY_DYNPRO_INSERT and
+* RS_SCRP_DELETE call RS_CORR_INSERT themselves with dialog; in an RFC
+* session that fails with "Sending of dynpro SAPLSTRD ... not possible".
+* Once the entry sits in a task of the caller they find it and ask nothing.
+* Local package ($...): nothing to record. Otherwise a request is required.
+* ev_korrnum: the request or task RS_CORR_INSERT used ('' when local).
+FORM dynpro_corr USING iv_program   TYPE syrepid
+                       iv_dynpro    TYPE sydynnr
+                       iv_transport TYPE string
+                 CHANGING ev_subrc   TYPE i
+                          ev_message TYPE string
+                          ev_korrnum TYPE trkorr.
+
+  DATA: lv_devclass TYPE tadir-devclass,
+        lv_masterl  TYPE tadir-masterlang,
+        lv_fugr     TYPE tadir-obj_name,
+        lv_object   TYPE e071-obj_name,
+        lv_korrnum  TYPE trkorr,
+        lv_sap_msg  TYPE string.
+
+  CLEAR: ev_subrc, ev_message, ev_korrnum.
+
+  " Customer screens only: the standard FMs' own authority, lock and
+  " modification checks are bypassed on the delete path.
+  IF NOT ( iv_program CP 'Z*' OR iv_program CP 'Y*'
+        OR iv_program CP 'SAPMZ*' OR iv_program CP 'SAPMY*'
+        OR iv_program CP 'SAPLZ*' OR iv_program CP 'SAPLY*' ).
+    ev_subrc   = 4.
+    ev_message = |Program { iv_program } is not a customer (Z/Y) program; its screens are not changed|.
+    RETURN.
+  ENDIF.
+
+  SELECT SINGLE devclass masterlang FROM tadir
+    INTO (lv_devclass, lv_masterl)
+    WHERE pgmid = 'R3TR' AND object = 'PROG' AND obj_name = iv_program.
+  IF sy-subrc <> 0 AND iv_program CP 'SAPL*'.
+    " Function group main program SAPL<group>.
+    lv_fugr = iv_program+4.
+    SELECT SINGLE devclass masterlang FROM tadir
+      INTO (lv_devclass, lv_masterl)
+      WHERE pgmid = 'R3TR' AND object = 'FUGR' AND obj_name = lv_fugr.
+  ENDIF.
+  IF sy-subrc <> 0.
+    ev_subrc   = 4.
+    ev_message = |No TADIR entry for program { iv_program }|.
+    RETURN.
+  ENDIF.
+  IF lv_devclass IS INITIAL.
+    ev_subrc   = 4.
+    ev_message = |Program { iv_program } has no package in TADIR|.
+    RETURN.
+  ENDIF.
+  IF lv_devclass(1) = '$'.
+    RETURN.
+  ENDIF.
+  IF iv_transport IS INITIAL.
+    ev_subrc   = 4.
+    ev_message = |Transport request required: program { iv_program } is in package { lv_devclass }|.
+    RETURN.
+  ENDIF.
+
+  lv_korrnum = to_upper( iv_transport ).
+  " Object key as the Screen Painter builds it: program (40) + screen (4).
+  lv_object       = iv_program.
+  lv_object+40(4) = iv_dynpro.
+
+  CLEAR sy-msgid.
+  CALL FUNCTION 'RS_CORR_INSERT'
+    EXPORTING
+      object                   = lv_object
+      object_class             = 'SCRP'
+      global_lock              = space
+      devclass                 = lv_devclass
+      korrnum                  = lv_korrnum
+      use_korrnum_immediatedly = abap_true
+      master_language          = lv_masterl
+      suppress_dialog          = abap_true
+    IMPORTING
+      korrnum                  = ev_korrnum
+    EXCEPTIONS
+      cancelled                = 1
+      permission_failure       = 2
+      unknown_objectclass      = 3
+      OTHERS                   = 4.
+
+  IF sy-subrc <> 0.
+    ev_subrc = sy-subrc.
+    IF sy-msgid IS NOT INITIAL.
+      MESSAGE ID sy-msgid TYPE 'S' NUMBER sy-msgno
+        WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4 INTO lv_sap_msg.
+    ENDIF.
+    ev_message = |Screen { iv_program }/{ iv_dynpro } could not be recorded on { lv_korrnum } | &&
+                 |(RS_CORR_INSERT sy-subrc={ ev_subrc }): { lv_sap_msg }. | &&
+                 |The request must be modifiable and hold a task of user { sy-uname }.|.
+    CLEAR ev_korrnum.
+    RETURN.
+  ENDIF.
+  IF ev_korrnum IS INITIAL.
+    ev_korrnum = lv_korrnum.
+  ENDIF.
+
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form TEXTPOOL_CORR
+*&---------------------------------------------------------------------*
+* Records LIMU REPT <program> (the text pool) on the caller's request,
+* without any dialog, before ZMCP_ADT_TEXTPOOL writes the pool. INSERT
+* TEXTPOOL never touches the transport system, so without this step the
+* texts change in the system but no request carries them. RS_CORR_INSERT
+* object class 'TEXT' maps to LIMU REPT (SAPLSEUQ determine_lock_key).
+* Same checks as dynpro_corr: Z/Y programs only, local package ($...)
+* records nothing, any other package needs a request.
+* params: program, transport.
+* ev_result: {"korrnum":"<request or task used>","local":true|false}.
+FORM textpool_corr USING iv_params TYPE string
+                   CHANGING ev_subrc   TYPE i
+                            ev_message TYPE string
+                            ev_result  TYPE string.
+
+  DATA: BEGIN OF ls_input,
+          program   TYPE string,
+          transport TYPE string,
+        END OF ls_input.
+
+  DATA: lv_program  TYPE syrepid,
+        lv_devclass TYPE tadir-devclass,
+        lv_masterl  TYPE tadir-masterlang,
+        lv_fugr     TYPE tadir-obj_name,
+        lv_object   TYPE e071-obj_name,
+        lv_korrnum  TYPE trkorr,
+        lv_used     TYPE trkorr,
+        lv_sap_msg  TYPE string.
+
+  /ui2/cl_json=>deserialize(
+    EXPORTING json = iv_params
+    CHANGING  data = ls_input ).
+
+  lv_program = to_upper( ls_input-program ).
+  IF lv_program IS INITIAL.
+    ev_subrc   = 4.
+    ev_message = 'Parameter program is required'.
+    RETURN.
+  ENDIF.
+
+  IF NOT ( lv_program CP 'Z*' OR lv_program CP 'Y*'
+        OR lv_program CP 'SAPMZ*' OR lv_program CP 'SAPMY*'
+        OR lv_program CP 'SAPLZ*' OR lv_program CP 'SAPLY*' ).
+    ev_subrc   = 4.
+    ev_message = |Program { lv_program } is not a customer (Z/Y) program; its text pool is not recorded|.
+    RETURN.
+  ENDIF.
+
+  SELECT SINGLE devclass masterlang FROM tadir
+    INTO (lv_devclass, lv_masterl)
+    WHERE pgmid = 'R3TR' AND object = 'PROG' AND obj_name = lv_program.
+  IF sy-subrc <> 0 AND lv_program CP 'SAPL*'.
+    " Function group main program SAPL<group>.
+    lv_fugr = lv_program+4.
+    SELECT SINGLE devclass masterlang FROM tadir
+      INTO (lv_devclass, lv_masterl)
+      WHERE pgmid = 'R3TR' AND object = 'FUGR' AND obj_name = lv_fugr.
+  ENDIF.
+  IF sy-subrc <> 0.
+    ev_subrc   = 4.
+    ev_message = |No TADIR entry for program { lv_program }|.
+    RETURN.
+  ENDIF.
+  IF lv_devclass IS INITIAL.
+    ev_subrc   = 4.
+    ev_message = |Program { lv_program } has no package in TADIR|.
+    RETURN.
+  ENDIF.
+  IF lv_devclass(1) = '$'.
+    ev_result = '{"korrnum":"","local":true}'.
+    RETURN.
+  ENDIF.
+  IF ls_input-transport IS INITIAL.
+    ev_subrc   = 4.
+    ev_message = |Transport request required: program { lv_program } is in package { lv_devclass }|.
+    RETURN.
+  ENDIF.
+
+  lv_korrnum = to_upper( ls_input-transport ).
+  lv_object  = lv_program.
+
+  CLEAR sy-msgid.
+  CALL FUNCTION 'RS_CORR_INSERT'
+    EXPORTING
+      object                   = lv_object
+      object_class             = 'TEXT'
+      global_lock              = space
+      devclass                 = lv_devclass
+      korrnum                  = lv_korrnum
+      use_korrnum_immediatedly = abap_true
+      master_language          = lv_masterl
+      suppress_dialog          = abap_true
+    IMPORTING
+      korrnum                  = lv_used
+    EXCEPTIONS
+      cancelled                = 1
+      permission_failure       = 2
+      unknown_objectclass      = 3
+      OTHERS                   = 4.
+
+  IF sy-subrc <> 0.
+    ev_subrc = sy-subrc.
+    IF sy-msgid IS NOT INITIAL.
+      MESSAGE ID sy-msgid TYPE 'S' NUMBER sy-msgno
+        WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4 INTO lv_sap_msg.
+    ENDIF.
+    ev_message = |Text pool of { lv_program } could not be recorded on { lv_korrnum } | &&
+                 |(RS_CORR_INSERT sy-subrc={ ev_subrc }): { lv_sap_msg }. | &&
+                 |The request must be modifiable and hold a task of user { sy-uname }.|.
+    RETURN.
+  ENDIF.
+  IF lv_used IS INITIAL.
+    lv_used = lv_korrnum.
+  ENDIF.
+
+  ev_result = |\{"korrnum":"{ lv_used }","local":false\}|.
 
 ENDFORM.
 
@@ -822,6 +1130,8 @@ FORM remote_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message
         lt_dat      TYPE STANDARD TABLE OF tab512,
         ls_dat      TYPE tab512,
         lt_json     TYPE ty_names.
+  DATA: lv_code TYPE string,
+        lv_bad  TYPE abap_bool.
   DATA lv_rfctype TYPE rfcdes-rfctype.
   " Destinations must be ABAP connections (SM59 type 3): RFC_READ_TABLE
   " exists only in an SAP system.
@@ -868,14 +1178,20 @@ FORM remote_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message
     RETURN.
   ENDIF.
 
-  " WHERE lines: width check, and no sub-queries (checked on the joined text,
-  " so a keyword split across two lines is still caught).
+  " WHERE lines: width check, each line's literals closed on that line, and no
+  " sub-queries (checked on the joined code without literals, so a keyword split
+  " across two lines is still caught).
   LOOP AT ls_input-options INTO lv_line.
     IF strlen( lv_line ) > lc_option_width.
       ev_subrc = 4. ev_message = |REMOTE_READ: options lines must be at most { lc_option_width } characters|. ev_result = '{}'.
       RETURN.
     ENDIF.
-    CONCATENATE lv_all lv_line INTO lv_all.
+    PERFORM condition_code USING lv_line CHANGING lv_code lv_bad.
+    IF lv_bad = abap_true.
+      ev_subrc = 4. ev_message = 'REMOTE_READ: an options line has an unclosed literal, a comment or a line break'. ev_result = '{}'.
+      RETURN.
+    ENDIF.
+    CONCATENATE lv_all lv_code INTO lv_all.
     CLEAR ls_opt.
     ls_opt-text = lv_line.
     APPEND ls_opt TO lt_opt.
@@ -992,4 +1308,182 @@ FORM remote_read_escape CHANGING cv_text TYPE string.
   REPLACE ALL OCCURRENCES OF cl_abap_char_utilities=>horizontal_tab IN cv_text WITH `\t`.
   REPLACE ALL OCCURRENCES OF cl_abap_char_utilities=>newline IN cv_text WITH `\n`.
   REPLACE ALL OCCURRENCES OF lv_cr IN cv_text WITH `\r`.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form MSAG_UPDATE - messages of a Z/Y message class (ZMCP_MSAG_UPDATE)
+*&---------------------------------------------------------------------*
+FORM msag_update USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
+  DATA: BEGIN OF ls_input,
+          message_class TYPE string,
+          transport     TYPE string,
+        END OF ls_input.
+  DATA lv_subrc TYPE sysubrc.
+
+  /ui2/cl_json=>deserialize( EXPORTING json = iv_params CHANGING data = ls_input ).
+  CALL FUNCTION 'ZMCP_MSAG_UPDATE'
+    EXPORTING iv_arbgb   = CONV arbgb( to_upper( condense( ls_input-message_class ) ) )
+              iv_changes = iv_params
+              iv_trkorr  = CONV trkorr( to_upper( condense( ls_input-transport ) ) )
+    IMPORTING ev_subrc   = lv_subrc
+              ev_message = ev_message
+              ev_result  = ev_result.
+  ev_subrc = lv_subrc.
+  IF ev_result IS INITIAL. ev_result = '{}'. ENDIF.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form CONDITION_CODE - a dynamic condition without its literals
+*&---------------------------------------------------------------------*
+* The keyword guards of TABLE_READ / REMOTE_READ look at the code of a
+* condition, not at the values it compares: a name such as ZAAA_SELECTION
+* inside quotes is a value (found 2026-12-01: such names were refused).
+* Every literal ('...' or `...`, a doubled quote stays inside) becomes ''.
+* cv_bad: a literal that is not closed, a comment (" or a leading *), a
+* string template (|) or a line break - the caller refuses the condition.
+FORM condition_code USING iv_text TYPE string CHANGING cv_code TYPE string cv_bad TYPE abap_bool.
+  DATA: lv_len   TYPE i,
+        lv_off   TYPE i,
+        lv_ch    TYPE string,
+        lv_next  TYPE string,
+        lv_quote TYPE string,
+        lv_sq    TYPE string,
+        lv_bq    TYPE string,
+        lv_dq    TYPE string.
+
+  CLEAR: cv_code, cv_bad.
+  lv_sq = `'`.
+  lv_bq = '`'.
+  lv_dq = `"`.
+  lv_len = strlen( iv_text ).
+  IF lv_len > 0 AND substring( val = iv_text len = 1 ) = `*`.
+    cv_bad = abap_true.
+    RETURN.
+  ENDIF.
+  WHILE lv_off < lv_len.
+    lv_ch = substring( val = iv_text off = lv_off len = 1 ).
+    lv_off = lv_off + 1.
+    IF lv_quote IS INITIAL.
+      IF lv_ch = lv_sq OR lv_ch = lv_bq.
+        lv_quote = lv_ch.
+        cv_code = cv_code && `''`.
+      ELSEIF lv_ch = lv_dq OR lv_ch = `|`
+          OR lv_ch = cl_abap_char_utilities=>newline
+          OR lv_ch = cl_abap_char_utilities=>cr_lf(1).
+        cv_bad = abap_true.
+        RETURN.
+      ELSE.
+        cv_code = cv_code && lv_ch.
+      ENDIF.
+    ELSEIF lv_ch = lv_quote.
+      " a doubled quote is part of the literal
+      CLEAR lv_next.
+      IF lv_off < lv_len.
+        lv_next = substring( val = iv_text off = lv_off len = 1 ).
+      ENDIF.
+      IF lv_next = lv_quote.
+        lv_off = lv_off + 1.
+      ELSE.
+        CLEAR lv_quote.
+      ENDIF.
+    ENDIF.
+  ENDWHILE.
+  IF lv_quote IS NOT INITIAL.
+    cv_bad = abap_true.
+  ENDIF.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form REMOTE_COUNT - how many rows a table of another system has
+*&---------------------------------------------------------------------*
+* Counts one table in another SAP system through an SM59 destination with the
+* standard remote function EM_GET_NUMBER_OF_ENTRIES (SELECT COUNT(*) in the
+* destination's logon client). No condition: that function takes none. The
+* tables closed to REMOTE_READ are closed here too; no row leaves the system.
+* params: destination, table_name
+* result: {"destination":..,"table":..,"count":N,"counted":true}
+FORM remote_count USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
+  DATA: BEGIN OF ls_input,
+          destination TYPE string,
+          table_name  TYPE string,
+        END OF ls_input.
+  DATA: lv_dest     TYPE rfcdest,
+        lv_tab      TYPE tabname,
+        lv_rfctype  TYPE rfcdes-rfctype,
+        lv_msg(255) TYPE c,
+        lv_num      TYPE string,
+        lt_rows     TYPE STANDARD TABLE OF exp_tablrows,
+        ls_row      TYPE exp_tablrows.
+  CONSTANTS lc_abap_conn TYPE rfcdes-rfctype VALUE '3'.
+
+  ev_result = '{}'.
+  /ui2/cl_json=>deserialize( EXPORTING json = iv_params CHANGING data = ls_input ).
+  lv_dest = condense( ls_input-destination ).
+  IF lv_dest IS INITIAL.
+    ev_subrc = 4. ev_message = 'REMOTE_COUNT: destination is required'.
+    RETURN.
+  ENDIF.
+  SELECT SINGLE rfctype FROM rfcdes INTO lv_rfctype WHERE rfcdest = lv_dest.
+  IF sy-subrc <> 0.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: destination { lv_dest } is not defined in SM59|.
+    RETURN.
+  ENDIF.
+  IF lv_rfctype <> lc_abap_conn.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: destination { lv_dest } is not an ABAP connection (type { lv_rfctype })|.
+    RETURN.
+  ENDIF.
+
+  lv_tab = to_upper( condense( ls_input-table_name ) ).
+  IF lv_tab IS INITIAL.
+    ev_subrc = 4. ev_message = 'REMOTE_COUNT: table_name is required'.
+    RETURN.
+  ENDIF.
+  " Credentials, user master and security tables stay closed whatever the purpose.
+  IF lv_tab = 'RFCDES' OR lv_tab = 'RSECTAB' OR lv_tab = 'RSECACTB'
+     OR lv_tab CP 'USR*' OR lv_tab CP 'UST*' OR lv_tab CP 'AGR_*'
+     OR lv_tab CP 'SSF_PSE*' OR lv_tab CP 'STRUST*' OR lv_tab CP 'SNC*'
+     OR lv_tab CP 'TRUSTED*' OR lv_tab CP 'RSAU*'.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: table { lv_tab } is not allowed|.
+    RETURN.
+  ENDIF.
+
+  ls_row-tabname = lv_tab.
+  APPEND ls_row TO lt_rows.
+  CALL FUNCTION 'EM_GET_NUMBER_OF_ENTRIES'
+    DESTINATION lv_dest
+    TABLES
+      it_tables             = lt_rows
+    EXCEPTIONS
+      system_failure        = 1 MESSAGE lv_msg
+      communication_failure = 2 MESSAGE lv_msg
+      OTHERS                = 3.
+  CASE sy-subrc.
+    WHEN 0.
+    WHEN 1. ev_subrc = 8. ev_message = |REMOTE_COUNT: system failure on { lv_dest }: { lv_msg }|.
+    WHEN 2. ev_subrc = 8. ev_message = |REMOTE_COUNT: communication failure to { lv_dest }: { lv_msg }|.
+    WHEN OTHERS. ev_subrc = 8. ev_message = |REMOTE_COUNT: EM_GET_NUMBER_OF_ENTRIES failed on { lv_dest }, sy-subrc { sy-subrc }|.
+  ENDCASE.
+  IF ev_subrc <> 0.
+    RETURN.
+  ENDIF.
+
+  CLEAR ls_row.
+  READ TABLE lt_rows INTO ls_row INDEX 1.
+  " the function answers -1 for no database table (or no table), -2 / -3 for one it will not count
+  IF sy-subrc <> 0 OR ls_row-tabrows = -1.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: table { lv_tab } is not available on { lv_dest } (missing, or no database table)|.
+    RETURN.
+  ENDIF.
+  IF ls_row-tabrows < 0.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: { lv_dest } cannot count table { lv_tab } (answer { ls_row-tabrows })|.
+    RETURN.
+  ENDIF.
+  lv_num = ls_row-tabrows.
+  CONDENSE lv_num.
+  CONCATENATE '{"destination":"' lv_dest '","table":"' lv_tab '","count":' lv_num ',"counted":true}' INTO ev_result.
+  ev_subrc = 0.
+  ev_message = 'OK'.
 ENDFORM.

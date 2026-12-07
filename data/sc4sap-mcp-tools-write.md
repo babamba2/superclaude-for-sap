@@ -45,6 +45,7 @@ Create / Update / Delete handlers for ABAP object lifecycle. Part of [sc4sap-mcp
 - mcp__plugin_sc4sap_sap__UpdateLocalMacros
 - mcp__plugin_sc4sap_sap__UpdateLocalTestClass
 - mcp__plugin_sc4sap_sap__UpdateLocalTypes
+- mcp__plugin_sc4sap_sap__UpdateMessageClass
 - mcp__plugin_sc4sap_sap__UpdateMetadataExtension
 - mcp__plugin_sc4sap_sap__UpdateProgram
 - mcp__plugin_sc4sap_sap__UpdateScreen

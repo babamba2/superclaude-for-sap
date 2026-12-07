@@ -125,7 +125,7 @@ See [cost-mode.md](cost-mode.md). `standard` (default) or `eco`, globally or per
 </Cost_Mode>
 
 <Screen_Theme>
-See [screen-theme.md](screen-theme.md). Theme of the SAP screen mockups in `program-to-spec` / `program-to-manual`: `signature` (default), `signature-pink`, `modern`, or custom colours. Written with `scripts/spec/screen-theme.mjs`.
+See [screen-theme.md](screen-theme.md). Theme of the SAP screen mockups in deliverables (`program-to-spec`, `program-to-manual`, `config-to-document`): `signature` (default), `signature-pink`, `quartz`, `belize`, `modern`, or custom colours. Written with `scripts/spec/screen-theme.mjs`.
 </Screen_Theme>
 
 <ALV_Framework>

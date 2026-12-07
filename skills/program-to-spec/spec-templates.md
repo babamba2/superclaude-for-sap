@@ -50,7 +50,7 @@ The Excel output is produced by cloning `asset/template_base.xlsx` byte-for-byte
 }
 ```
 
-Flat object · key = English source string from `asset/template_base.xlsx` sharedStrings.xml · value = target-language replacement for THIS program. Persist to `.sc4sap/specs/_tr/{OBJECT}-{YYYYMMDD}.tr.json` (UTF-8, pretty-printed).
+Flat object · key = English source string from `asset/template_base.xlsx` sharedStrings.xml · value = target-language replacement for THIS program. Persist to `<base>/specs/_tr/{OBJECT}-{YYYYMMDD}.tr.json` (UTF-8, pretty-printed; `<base>` = the profile's artifact base, see `workflow-steps.md`).
 
 ### Sheet layout (fixed by template_base — clone never reorders)
 

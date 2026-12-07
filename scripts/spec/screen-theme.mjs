@@ -7,7 +7,7 @@
 // CLI (used by /sc4sap:sap-option)
 //   node screen-theme.mjs get
 //     → { value, effective, source, path, alias, themes: [...] }
-//   node screen-theme.mjs set <signature|signature-pink|modern|'{"base":"signature","page":"#DEE8F4"}'>
+//   node screen-theme.mjs set <signature|signature-pink|quartz|belize|modern|'{"base":"signature","page":"#DEE8F4"}'>
 //   node screen-theme.mjs reset            → removes the key (default: signature)
 
 import { readFileSync } from 'node:fs';
@@ -19,6 +19,8 @@ import { SCREEN_THEMES } from './screen-image-renderer.mjs';
 
 export const THEME_NAMES = Object.keys(SCREEN_THEMES);
 const PALETTE_KEYS = new Set(Object.keys(SCREEN_THEMES.signature).filter(k => k !== 'flat'));
+// themes a custom colour scheme may start from: every flat one ('modern' has no palette)
+const BASE_NAMES = THEME_NAMES.filter(n => n !== 'modern');
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 
 /** Normalised theme value, or throws with a message naming what is wrong. */
@@ -37,7 +39,7 @@ export function validateScreenTheme(input) {
   const out = {};
   for (const [k, v] of Object.entries(value)) {
     if (k === 'base') {
-      if (!THEME_NAMES.includes(v) || v === 'modern') throw new Error('"base" must be signature or signature-pink');
+      if (!BASE_NAMES.includes(v)) throw new Error(`"base" must be ${BASE_NAMES.join(' / ')}`);
       out.base = v;
     } else if (PALETTE_KEYS.has(k)) {
       if (!HEX.test(String(v))) throw new Error(`"${k}" must be a #RRGGBB colour`);

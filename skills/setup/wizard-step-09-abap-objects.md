@@ -74,6 +74,7 @@ Required by the MCP server for Screen, GUI Status, and Text Element operations.
      - `SAP_VERSION=ECC` → `abap/zmcp_adt_dispatch_ecc.abap`, `abap/zmcp_adt_textpool_ecc.abap`  (ABAP 7.40 / ECC)
      - Fallback (value absent or unrecognised): treat as S4 and log a warning.
    - **Invariant — FM object name is always `ZMCP_ADT_DISPATCH` / `ZMCP_ADT_TEXTPOOL`** regardless of which source file is picked. The MCP client calls those names directly (`callDispatch` / `callTextpool` in `rfcBackend`), and the `FUNCTION <name>` identifier at the top of every variant file is exactly `zmcp_adt_dispatch` / `zmcp_adt_textpool` (no `_ecc` suffix). Release-specific variants exist only as sibling files at the *source* layer (`*_ecc.abap`), never at the installed-object layer.
+   - **Text pools on a transport need dispatcher action `TEXTPOOL_CORR`** (records `LIMU REPT` before `ZMCP_ADT_TEXTPOOL` writes; `INSERT TEXTPOOL` itself records nothing). A system whose `ZMCP_ADT_DISPATCH` predates it refuses text-pool writes that pass `transport_request` — re-upload the dispatcher source above to update it; `ZMCP_ADT_TEXTPOOL` is unchanged.
    - Known ECC/S4 divergences that justify the sibling files:
      - **`RS_CUA_INTERNAL_FETCH` table param `TIT`** — ECC 7.40 expects `rsmpe_titt`; S/4HANA primary uses `rsmpe_tit`. Passing the wrong one fails with "parameter TIT — types match, but not the length".
      - **Screen container/field line types** — `RPY_DYCATT` / `RPY_DYFIELD` exist on S/4HANA but not ECC 7.40. ECC variant declares internal tables using the FM's actual TABLES-parameter table types (`DYCATT_TAB`, `DYFATC_TAB`) instead.
@@ -127,6 +128,8 @@ On ECC the MCP server reads tables, data elements and domains, BAdI implementati
 On S/4HANA install only the two `ZMCP_WL` rows (the four DDIC rows stay ECC-only; native ADT serves them). `GetTcodeUsage` / `GetJobUsage` reach them there through `ZMCP_ADT_DISPATCH` action `FM_PROXY` (no OData function import); the dispatcher needs the release that has `FM_PROXY` with both names on its allow list.
 
 `CreateFunctionModule` + `UpdateFunctionModule` (`activate=true`) as in 9a. They need not be remote-enabled: the MCP server reaches them through `ZMCP_ADT_DISPATCH` (`FM_PROXY` on the `nco` backend, the OData function imports on `odata`).
+
+**Message class writes (ECC 7.40 and S/4HANA):** `ZMCP_MSAG_UPDATE` (group `ZMCP_ADT_UTILS`, source `abap/zmcp_msag_update.abap`, not remote-enabled) — `UpdateMessageClass` deletes messages through it (dispatcher action `MSAG_UPDATE`, in both dispatcher sources of 9a) and falls back to it when ADT fails. Install it before the dispatcher upload; skip on BASIS 7.31. Details: `abap/README.md`.
 
 After the last upload call `ReloadProfile` before testing — an open RFC session keeps the old function group loaded and answers `CX_SY_DYN_CALL_ILLEGAL_FUNC` for the new FMs.
 

@@ -27,7 +27,12 @@ FUNCTION zmcp_adt_dispatch
 * Supported actions:
 *   DYNPRO_INSERT  — create screen   (RPY_DYNPRO_INSERT)
 *   DYNPRO_READ    — read screen     (RPY_DYNPRO_READ)
-*   DYNPRO_DELETE  — delete screen   (RPY_DYNPRO_DELETE)
+*   DYNPRO_DELETE  — delete screen   (RS_SCRP_DELETE; ECC has no RPY_DYNPRO_DELETE)
+*   Both screen writes take `transport` and record LIMU DYNP on it first
+*   (FORM dynpro_corr), so no transport dialog opens in the RFC session.
+*   TEXTPOOL_CORR  — record LIMU REPT <program> on `transport` before
+*                    ZMCP_ADT_TEXTPOOL writes the text pool (INSERT TEXTPOOL
+*                    never records anything itself) (FORM textpool_corr)
 *   CUA_FETCH      — read GUI status (RS_CUA_INTERNAL_FETCH)
 *   CUA_WRITE      — write GUI status (RS_CUA_INTERNAL_WRITE)
 *   CUA_DELETE     — delete GUI status (RS_CUA_DELETE)
@@ -45,6 +50,10 @@ FUNCTION zmcp_adt_dispatch
 *                  for RFC clients (NCo backend) (FORM fm_proxy)
 * REMOTE_READ    - read-only rows of one table in another system through an
 *                  SM59 ABAP destination with RFC_READ_TABLE (FORM remote_read)
+*   REMOTE_COUNT   — rows of one table in another system through an SM59
+*                  destination (EM_GET_NUMBER_OF_ENTRIES) (FORM remote_count)
+* MSAG_UPDATE    - add / change / delete messages of a Z/Y message class,
+*                  forwards to ZMCP_MSAG_UPDATE (FORM msag_update)
 
   CLEAR: ev_subrc, ev_message, ev_result.
 
@@ -58,6 +67,9 @@ FUNCTION zmcp_adt_dispatch
                               CHANGING ev_subrc ev_message ev_result.
         WHEN 'DYNPRO_DELETE'.
           PERFORM dynpro_delete USING iv_params
+                                CHANGING ev_subrc ev_message ev_result.
+        WHEN 'TEXTPOOL_CORR'.
+          PERFORM textpool_corr USING iv_params
                                 CHANGING ev_subrc ev_message ev_result.
         WHEN 'CUA_FETCH'.
           PERFORM cua_fetch USING iv_params
@@ -83,6 +95,12 @@ FUNCTION zmcp_adt_dispatch
         WHEN 'REMOTE_READ'.
           PERFORM remote_read USING iv_params
                               CHANGING ev_subrc ev_message ev_result.
+        WHEN 'REMOTE_COUNT'.
+          PERFORM remote_count USING iv_params
+                              CHANGING ev_subrc ev_message ev_result.
+        WHEN 'MSAG_UPDATE'.
+          PERFORM msag_update USING iv_params
+                              CHANGING ev_subrc ev_message ev_result.
         WHEN OTHERS.
           ev_subrc = 4.
           ev_message = |Unknown action: { iv_action }|.
@@ -106,8 +124,9 @@ ENDFUNCTION.
 *   FIELDS_TO_CONTAINERS TYPE DYFATC_TAB, FLOW_LOGIC LIKE RPY_DYFLOW
 *   (one component LINE CHAR 72) - all mandatory; PARAMS optional.
 * Same semantics as S/4: SUPPRESS_EXIST_CHECKS = 'X', so an existing
-* screen is overwritten (UpdateScreen deletes it first anyway). Because
-* that flag also skips the TRDIR check, the program is checked here.
+* screen is overwritten in place (UpdateScreen no longer deletes first).
+* Because that flag also skips the TRDIR check, the program is checked here.
+* params: transport — request for LIMU DYNP; required outside $ packages.
 FORM dynpro_insert USING iv_params TYPE string
                    CHANGING ev_subrc   TYPE i
                             ev_message TYPE string
@@ -122,7 +141,13 @@ FORM dynpro_insert USING iv_params TYPE string
           program     TYPE string,
           dynpro      TYPE string,
           dynpro_data TYPE string,
+          transport   TYPE string,
         END OF ls_input.
+
+  DATA: lv_prog     TYPE syrepid,
+        lv_dynnr    TYPE sydynnr,
+        lv_korrnum  TYPE trkorr,
+        lv_use_korr TYPE c LENGTH 1.
 
   DATA: BEGIN OF ls_dynpro,
           header               TYPE rpy_dyhead,
@@ -153,6 +178,7 @@ FORM dynpro_insert USING iv_params TYPE string
   IF ls_dynpro-header-screen IS INITIAL.
     ls_dynpro-header-screen = ls_input-dynpro.
   ENDIF.
+  ls_dynpro-header-screen = |{ ls_dynpro-header-screen ALPHA = IN WIDTH = 4 }|.
   TRANSLATE ls_dynpro-header-program TO UPPER CASE.
 
   SELECT SINGLE name FROM trdir INTO lv_name
@@ -177,10 +203,24 @@ FORM dynpro_insert USING iv_params TYPE string
     APPEND ls_flow TO lt_flow.
   ENDLOOP.
 
+  lv_prog  = ls_dynpro-header-program.
+  lv_dynnr = ls_dynpro-header-screen.
+  PERFORM dynpro_corr USING lv_prog lv_dynnr ls_input-transport
+                      CHANGING ev_subrc ev_message lv_korrnum.
+  IF ev_subrc <> 0.
+    RETURN.
+  ENDIF.
+  IF lv_korrnum IS NOT INITIAL.
+    lv_use_korr = abap_true.
+  ENDIF.
+
+  CLEAR sy-msgid.
   CALL FUNCTION 'RPY_DYNPRO_INSERT'
     EXPORTING
-      header                 = ls_dynpro-header
-      suppress_exist_checks  = abap_true
+      header                   = ls_dynpro-header
+      suppress_exist_checks    = abap_true
+      corrnum                  = lv_korrnum
+      use_corrnum_immediatedly = lv_use_korr
     TABLES
       containers             = ls_dynpro-containers
       fields_to_containers   = ls_dynpro-fields_to_containers
@@ -288,31 +328,299 @@ FORM dynpro_delete USING iv_params TYPE string
                             ev_result  TYPE string.
 
   DATA: BEGIN OF ls_input,
-          program TYPE string,
-          dynpro  TYPE string,
+          program   TYPE string,
+          dynpro    TYPE string,
+          transport TYPE string,
         END OF ls_input.
+
+  DATA: lv_prog    TYPE syrepid,
+        lv_dynnr   TYPE sydynnr,
+        lv_korrnum TYPE trkorr,
+        lv_sap_msg TYPE string.
 
   /ui2/cl_json=>deserialize(
     EXPORTING json = iv_params
     CHANGING  data = ls_input ).
 
-  CALL FUNCTION 'RPY_DYNPRO_DELETE'
+  lv_prog  = to_upper( ls_input-program ).
+  lv_dynnr = |{ ls_input-dynpro ALPHA = IN WIDTH = 4 }|.
+
+  " RS_SCRP_DELETE runs with SUPPRESS_CHECKS = 'X': its own checks open a
+  " confirmation popup and re-lock the program that the MCP caller already
+  " holds. Existence is checked here instead.
+  SELECT SINGLE prog FROM d020s INTO lv_prog
+    WHERE prog = lv_prog AND dnum = lv_dynnr.
+  IF sy-subrc <> 0.
+    ev_subrc   = 4.
+    ev_message = |Screen { lv_prog }/{ lv_dynnr } does not exist|.
+    RETURN.
+  ENDIF.
+
+  PERFORM dynpro_corr USING lv_prog lv_dynnr ls_input-transport
+                      CHANGING ev_subrc ev_message lv_korrnum.
+  IF ev_subrc <> 0.
+    RETURN.
+  ENDIF.
+
+  CLEAR sy-msgid.
+  CALL FUNCTION 'RS_SCRP_DELETE'
     EXPORTING
-      progname         = CONV syrepid( to_upper( ls_input-program ) )
-      dynnr            = CONV sydynnr( ls_input-dynpro )
+      dynnr                  = lv_dynnr
+      progname               = lv_prog
+      suppress_checks        = abap_true
+      with_popup             = space
+    CHANGING
+      corrnum                = lv_korrnum
     EXCEPTIONS
-      cancelled        = 1
-      not_found        = 2
-      permission_error = 3
-      OTHERS           = 4.
+      enqueued_by_user       = 1
+      enqueue_system_failure = 2
+      not_executed           = 3
+      not_exists             = 4
+      no_modify_permission   = 5
+      popup_canceled         = 6
+      OTHERS                 = 7.
 
   ev_subrc = sy-subrc.
-  IF sy-subrc <> 0.
-    ev_message = |RPY_DYNPRO_DELETE failed (sy-subrc={ sy-subrc })|.
+  IF ev_subrc <> 0.
+    IF sy-msgid IS NOT INITIAL.
+      MESSAGE ID sy-msgid TYPE 'S' NUMBER sy-msgno
+        WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4 INTO lv_sap_msg.
+    ENDIF.
+    ev_message = |RS_SCRP_DELETE failed (sy-subrc={ ev_subrc }): { lv_sap_msg }|.
   ELSE.
-    ev_message = |Screen { ls_input-program }/{ ls_input-dynpro } deleted|.
+    ev_message = |Screen { lv_prog }/{ lv_dynnr } deleted|.
     ev_result  = '{}'.
   ENDIF.
+
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form DYNPRO_CORR
+*&---------------------------------------------------------------------*
+* Records LIMU DYNP <program><screen> on the caller's request before a
+* screen is written or deleted, without any dialog. RPY_DYNPRO_INSERT and
+* RS_SCRP_DELETE call RS_CORR_INSERT themselves with dialog; in an RFC
+* session that fails with "Sending of dynpro SAPLSTRD ... not possible".
+* Once the entry sits in a task of the caller they find it and ask nothing.
+* Local package ($...): nothing to record. Otherwise a request is required.
+* ev_korrnum: the request or task RS_CORR_INSERT used ('' when local).
+FORM dynpro_corr USING iv_program   TYPE syrepid
+                       iv_dynpro    TYPE sydynnr
+                       iv_transport TYPE string
+                 CHANGING ev_subrc   TYPE i
+                          ev_message TYPE string
+                          ev_korrnum TYPE trkorr.
+
+  DATA: lv_devclass TYPE tadir-devclass,
+        lv_masterl  TYPE tadir-masterlang,
+        lv_fugr     TYPE tadir-obj_name,
+        lv_object   TYPE e071-obj_name,
+        lv_korrnum  TYPE trkorr,
+        lv_sap_msg  TYPE string.
+
+  CLEAR: ev_subrc, ev_message, ev_korrnum.
+
+  " Customer screens only: the standard FMs' own authority, lock and
+  " modification checks are bypassed on the delete path.
+  IF NOT ( iv_program CP 'Z*' OR iv_program CP 'Y*'
+        OR iv_program CP 'SAPMZ*' OR iv_program CP 'SAPMY*'
+        OR iv_program CP 'SAPLZ*' OR iv_program CP 'SAPLY*' ).
+    ev_subrc   = 4.
+    ev_message = |Program { iv_program } is not a customer (Z/Y) program; its screens are not changed|.
+    RETURN.
+  ENDIF.
+
+  SELECT SINGLE devclass masterlang FROM tadir
+    INTO (lv_devclass, lv_masterl)
+    WHERE pgmid = 'R3TR' AND object = 'PROG' AND obj_name = iv_program.
+  IF sy-subrc <> 0 AND iv_program CP 'SAPL*'.
+    " Function group main program SAPL<group>.
+    lv_fugr = iv_program+4.
+    SELECT SINGLE devclass masterlang FROM tadir
+      INTO (lv_devclass, lv_masterl)
+      WHERE pgmid = 'R3TR' AND object = 'FUGR' AND obj_name = lv_fugr.
+  ENDIF.
+  IF sy-subrc <> 0.
+    ev_subrc   = 4.
+    ev_message = |No TADIR entry for program { iv_program }|.
+    RETURN.
+  ENDIF.
+  IF lv_devclass IS INITIAL.
+    ev_subrc   = 4.
+    ev_message = |Program { iv_program } has no package in TADIR|.
+    RETURN.
+  ENDIF.
+  IF lv_devclass(1) = '$'.
+    RETURN.
+  ENDIF.
+  IF iv_transport IS INITIAL.
+    ev_subrc   = 4.
+    ev_message = |Transport request required: program { iv_program } is in package { lv_devclass }|.
+    RETURN.
+  ENDIF.
+
+  lv_korrnum = to_upper( iv_transport ).
+  " Object key as the Screen Painter builds it: program (40) + screen (4).
+  lv_object       = iv_program.
+  lv_object+40(4) = iv_dynpro.
+
+  CLEAR sy-msgid.
+  CALL FUNCTION 'RS_CORR_INSERT'
+    EXPORTING
+      object                   = lv_object
+      object_class             = 'SCRP'
+      global_lock              = space
+      devclass                 = lv_devclass
+      korrnum                  = lv_korrnum
+      use_korrnum_immediatedly = abap_true
+      master_language          = lv_masterl
+      suppress_dialog          = abap_true
+    IMPORTING
+      korrnum                  = ev_korrnum
+    EXCEPTIONS
+      cancelled                = 1
+      permission_failure       = 2
+      unknown_objectclass      = 3
+      OTHERS                   = 4.
+
+  IF sy-subrc <> 0.
+    ev_subrc = sy-subrc.
+    IF sy-msgid IS NOT INITIAL.
+      MESSAGE ID sy-msgid TYPE 'S' NUMBER sy-msgno
+        WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4 INTO lv_sap_msg.
+    ENDIF.
+    ev_message = |Screen { iv_program }/{ iv_dynpro } could not be recorded on { lv_korrnum } | &&
+                 |(RS_CORR_INSERT sy-subrc={ ev_subrc }): { lv_sap_msg }. | &&
+                 |The request must be modifiable and hold a task of user { sy-uname }.|.
+    CLEAR ev_korrnum.
+    RETURN.
+  ENDIF.
+  IF ev_korrnum IS INITIAL.
+    ev_korrnum = lv_korrnum.
+  ENDIF.
+
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form TEXTPOOL_CORR
+*&---------------------------------------------------------------------*
+* Records LIMU REPT <program> (the text pool) on the caller's request,
+* without any dialog, before ZMCP_ADT_TEXTPOOL writes the pool. INSERT
+* TEXTPOOL never touches the transport system, so without this step the
+* texts change in the system but no request carries them. RS_CORR_INSERT
+* object class 'TEXT' maps to LIMU REPT (SAPLSEUQ determine_lock_key).
+* Same checks as dynpro_corr: Z/Y programs only, local package ($...)
+* records nothing, any other package needs a request.
+* params: program, transport.
+* ev_result: {"korrnum":"<request or task used>","local":true|false}.
+FORM textpool_corr USING iv_params TYPE string
+                   CHANGING ev_subrc   TYPE i
+                            ev_message TYPE string
+                            ev_result  TYPE string.
+
+  DATA: BEGIN OF ls_input,
+          program   TYPE string,
+          transport TYPE string,
+        END OF ls_input.
+
+  DATA: lv_program  TYPE syrepid,
+        lv_devclass TYPE tadir-devclass,
+        lv_masterl  TYPE tadir-masterlang,
+        lv_fugr     TYPE tadir-obj_name,
+        lv_object   TYPE e071-obj_name,
+        lv_korrnum  TYPE trkorr,
+        lv_used     TYPE trkorr,
+        lv_sap_msg  TYPE string.
+
+  /ui2/cl_json=>deserialize(
+    EXPORTING json = iv_params
+    CHANGING  data = ls_input ).
+
+  lv_program = to_upper( ls_input-program ).
+  IF lv_program IS INITIAL.
+    ev_subrc   = 4.
+    ev_message = 'Parameter program is required'.
+    RETURN.
+  ENDIF.
+
+  IF NOT ( lv_program CP 'Z*' OR lv_program CP 'Y*'
+        OR lv_program CP 'SAPMZ*' OR lv_program CP 'SAPMY*'
+        OR lv_program CP 'SAPLZ*' OR lv_program CP 'SAPLY*' ).
+    ev_subrc   = 4.
+    ev_message = |Program { lv_program } is not a customer (Z/Y) program; its text pool is not recorded|.
+    RETURN.
+  ENDIF.
+
+  SELECT SINGLE devclass masterlang FROM tadir
+    INTO (lv_devclass, lv_masterl)
+    WHERE pgmid = 'R3TR' AND object = 'PROG' AND obj_name = lv_program.
+  IF sy-subrc <> 0 AND lv_program CP 'SAPL*'.
+    " Function group main program SAPL<group>.
+    lv_fugr = lv_program+4.
+    SELECT SINGLE devclass masterlang FROM tadir
+      INTO (lv_devclass, lv_masterl)
+      WHERE pgmid = 'R3TR' AND object = 'FUGR' AND obj_name = lv_fugr.
+  ENDIF.
+  IF sy-subrc <> 0.
+    ev_subrc   = 4.
+    ev_message = |No TADIR entry for program { lv_program }|.
+    RETURN.
+  ENDIF.
+  IF lv_devclass IS INITIAL.
+    ev_subrc   = 4.
+    ev_message = |Program { lv_program } has no package in TADIR|.
+    RETURN.
+  ENDIF.
+  IF lv_devclass(1) = '$'.
+    ev_result = '{"korrnum":"","local":true}'.
+    RETURN.
+  ENDIF.
+  IF ls_input-transport IS INITIAL.
+    ev_subrc   = 4.
+    ev_message = |Transport request required: program { lv_program } is in package { lv_devclass }|.
+    RETURN.
+  ENDIF.
+
+  lv_korrnum = to_upper( ls_input-transport ).
+  lv_object  = lv_program.
+
+  CLEAR sy-msgid.
+  CALL FUNCTION 'RS_CORR_INSERT'
+    EXPORTING
+      object                   = lv_object
+      object_class             = 'TEXT'
+      global_lock              = space
+      devclass                 = lv_devclass
+      korrnum                  = lv_korrnum
+      use_korrnum_immediatedly = abap_true
+      master_language          = lv_masterl
+      suppress_dialog          = abap_true
+    IMPORTING
+      korrnum                  = lv_used
+    EXCEPTIONS
+      cancelled                = 1
+      permission_failure       = 2
+      unknown_objectclass      = 3
+      OTHERS                   = 4.
+
+  IF sy-subrc <> 0.
+    ev_subrc = sy-subrc.
+    IF sy-msgid IS NOT INITIAL.
+      MESSAGE ID sy-msgid TYPE 'S' NUMBER sy-msgno
+        WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4 INTO lv_sap_msg.
+    ENDIF.
+    ev_message = |Text pool of { lv_program } could not be recorded on { lv_korrnum } | &&
+                 |(RS_CORR_INSERT sy-subrc={ ev_subrc }): { lv_sap_msg }. | &&
+                 |The request must be modifiable and hold a task of user { sy-uname }.|.
+    RETURN.
+  ENDIF.
+  IF lv_used IS INITIAL.
+    lv_used = lv_korrnum.
+  ENDIF.
+
+  ev_result = |\{"korrnum":"{ lv_used }","local":false\}|.
 
 ENDFORM.
 
@@ -573,8 +881,10 @@ ENDFORM.
 * GetSqlQuery / GetTableContents on customizing and system tables (CMOD,
 * GGB, BTE, VOFM, T100, IMG structure and documentation, configuration
 * tables for config-to-document), DDIC metadata and transport keys.
-* params: table_name, field_list (string table), condition, max_rows
-* result: rows (array of objects) and count
+* params: table_name, field_list (string table), condition, max_rows,
+*         count_only ('X': no rows, only how many match the condition)
+* result: rows (array of objects) and count; with count_only
+*         {"rows":[],"count":N,"counted":true} - the same allow rules apply
 FORM table_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
   TYPES ty_names TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
   DATA: BEGIN OF ls_input,
@@ -584,7 +894,16 @@ FORM table_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message 
           max_rows   TYPE i,
           " 'X' when the MCP blocklist profile is off: skip the delivery-class rule
           all_tables TYPE string,
+          " 'X': count the matching rows instead of reading them
+          count_only TYPE string,
+          " 'X': only say whether the table may be read (view_read asks for each base table)
+          check_only TYPE string,
         END OF ls_input.
+  DATA: lv_vclass TYPE dd25l-viewclass,
+        lv_vall   TYPE string.
+  DATA: lv_code   TYPE string,
+        lv_bad    TYPE abap_bool,
+        lv_total  TYPE p LENGTH 16 DECIMALS 0.
   DATA: lv_tab    TYPE tabname,
         lv_where  TYPE string,
         lv_upper  TYPE string,
@@ -638,6 +957,15 @@ FORM table_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message 
      OR lv_tab CP 'SSF_PSE*' OR lv_tab CP 'STRUST*' OR lv_tab CP 'SNC*'
      OR lv_tab CP 'TRUSTED*' OR lv_tab CP 'RSAU*'.
     ev_subrc = 4. ev_message = |TABLE_READ: table { lv_tab } is not allowed|. ev_result = '{}'.
+    RETURN.
+  ENDIF.
+  " a dictionary view: read with its base tables under these rules (FORM view_read)
+  SELECT SINGLE viewclass FROM dd25l INTO lv_vclass
+    WHERE viewname = lv_tab AND as4local = 'A'.
+  IF sy-subrc = 0.
+    lv_vall = ls_input-all_tables.
+    PERFORM view_read USING lv_tab lv_vclass ls_input-condition ls_input-max_rows ls_input-count_only lv_vall ls_input-check_only ls_input-field_list
+                      CHANGING ev_subrc ev_message ev_result.
     RETURN.
   ENDIF.
   IF lv_tab <> 'MODACT' AND lv_tab <> 'MODATTR' AND lv_tab <> 'MODSAP'
@@ -695,11 +1023,38 @@ FORM table_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message 
     ENDIF.
   ENDIF.
 
+  " view_read asks whether a base table may be read: the rules above, nothing read
+  IF ls_input-check_only = 'X'.
+    ev_subrc = 0. ev_message = 'OK'. ev_result = '{"checked":true}'.
+    RETURN.
+  ENDIF.
+
   " The condition must stay on this table: no sub-queries.
   lv_where = ls_input-condition.
-  lv_upper = to_upper( lv_where ).
+  PERFORM condition_code USING lv_where CHANGING lv_code lv_bad.
+  IF lv_bad = abap_true.
+    ev_subrc = 4. ev_message = 'TABLE_READ: the condition has an unclosed literal, a comment or a line break'. ev_result = '{}'.
+    RETURN.
+  ENDIF.
+  lv_upper = to_upper( lv_code ).
   IF lv_upper CS 'SELECT' OR lv_upper CS ' FROM ' OR lv_upper CS 'JOIN'.
     ev_subrc = 4. ev_message = 'TABLE_READ: sub-queries are not allowed in the condition'. ev_result = '{}'.
+    RETURN.
+  ENDIF.
+
+  IF ls_input-count_only = 'X'.
+    TRY.
+        SELECT COUNT(*) FROM (lv_tab) INTO lv_total
+          WHERE (lv_where).
+      CATCH cx_sy_dynamic_osql_error INTO lx_sql.
+        ev_subrc = 8. ev_message = lx_sql->get_text( ). ev_result = '{}'.
+        RETURN.
+    ENDTRY.
+    lv_cnt = lv_total.
+    CONDENSE lv_cnt.
+    CONCATENATE '{"rows":[],"count":' lv_cnt ',"counted":true}' INTO ev_result.
+    ev_subrc = 0.
+    ev_message = 'OK'.
     RETURN.
   ENDIF.
 
@@ -1218,6 +1573,8 @@ FORM remote_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message
         lt_dat      TYPE STANDARD TABLE OF tab512,
         ls_dat      TYPE tab512,
         lt_json     TYPE ty_names.
+  DATA: lv_code TYPE string,
+        lv_bad  TYPE abap_bool.
   DATA lv_rfctype TYPE rfcdes-rfctype.
   " Destinations must be ABAP connections (SM59 type 3): RFC_READ_TABLE
   " exists only in an SAP system.
@@ -1264,14 +1621,20 @@ FORM remote_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message
     RETURN.
   ENDIF.
 
-  " WHERE lines: width check, and no sub-queries (checked on the joined text,
-  " so a keyword split across two lines is still caught).
+  " WHERE lines: width check, each line's literals closed on that line, and no
+  " sub-queries (checked on the joined code without literals, so a keyword split
+  " across two lines is still caught).
   LOOP AT ls_input-options INTO lv_line.
     IF strlen( lv_line ) > lc_option_width.
       ev_subrc = 4. ev_message = |REMOTE_READ: options lines must be at most { lc_option_width } characters|. ev_result = '{}'.
       RETURN.
     ENDIF.
-    CONCATENATE lv_all lv_line INTO lv_all.
+    PERFORM condition_code USING lv_line CHANGING lv_code lv_bad.
+    IF lv_bad = abap_true.
+      ev_subrc = 4. ev_message = 'REMOTE_READ: an options line has an unclosed literal, a comment or a line break'. ev_result = '{}'.
+      RETURN.
+    ENDIF.
+    CONCATENATE lv_all lv_code INTO lv_all.
     CLEAR ls_opt.
     ls_opt-text = lv_line.
     APPEND ls_opt TO lt_opt.
@@ -1388,4 +1751,750 @@ FORM remote_read_escape CHANGING cv_text TYPE string.
   REPLACE ALL OCCURRENCES OF cl_abap_char_utilities=>horizontal_tab IN cv_text WITH `\t`.
   REPLACE ALL OCCURRENCES OF cl_abap_char_utilities=>newline IN cv_text WITH `\n`.
   REPLACE ALL OCCURRENCES OF lv_cr IN cv_text WITH `\r`.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form MSAG_UPDATE - messages of a Z/Y message class (ZMCP_MSAG_UPDATE)
+*&---------------------------------------------------------------------*
+FORM msag_update USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
+  DATA: BEGIN OF ls_input,
+          message_class TYPE string,
+          transport     TYPE string,
+        END OF ls_input.
+  DATA lv_subrc TYPE sysubrc.
+
+  /ui2/cl_json=>deserialize( EXPORTING json = iv_params CHANGING data = ls_input ).
+  CALL FUNCTION 'ZMCP_MSAG_UPDATE'
+    EXPORTING iv_arbgb   = CONV arbgb( to_upper( condense( ls_input-message_class ) ) )
+              iv_changes = iv_params
+              iv_trkorr  = CONV trkorr( to_upper( condense( ls_input-transport ) ) )
+    IMPORTING ev_subrc   = lv_subrc
+              ev_message = ev_message
+              ev_result  = ev_result.
+  ev_subrc = lv_subrc.
+  IF ev_result IS INITIAL. ev_result = '{}'. ENDIF.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form CONDITION_CODE - a dynamic condition without its literals
+*&---------------------------------------------------------------------*
+* The keyword guards of TABLE_READ / REMOTE_READ look at the code of a
+* condition, not at the values it compares: a name such as ZAAA_SELECTION
+* inside quotes is a value (found 2026-12-01: such names were refused).
+* Every literal ('...' or `...`, a doubled quote stays inside) becomes ''.
+* cv_bad: a literal that is not closed, a comment (" or a leading *), a
+* string template (|) or a line break - the caller refuses the condition.
+FORM condition_code USING iv_text TYPE string CHANGING cv_code TYPE string cv_bad TYPE abap_bool.
+  DATA: lv_len   TYPE i,
+        lv_off   TYPE i,
+        lv_ch    TYPE string,
+        lv_next  TYPE string,
+        lv_quote TYPE string,
+        lv_sq    TYPE string,
+        lv_bq    TYPE string,
+        lv_dq    TYPE string.
+
+  CLEAR: cv_code, cv_bad.
+  lv_sq = `'`.
+  lv_bq = '`'.
+  lv_dq = `"`.
+  lv_len = strlen( iv_text ).
+  IF lv_len > 0 AND substring( val = iv_text len = 1 ) = `*`.
+    cv_bad = abap_true.
+    RETURN.
+  ENDIF.
+  WHILE lv_off < lv_len.
+    lv_ch = substring( val = iv_text off = lv_off len = 1 ).
+    lv_off = lv_off + 1.
+    IF lv_quote IS INITIAL.
+      IF lv_ch = lv_sq OR lv_ch = lv_bq.
+        lv_quote = lv_ch.
+        cv_code = cv_code && `''`.
+      ELSEIF lv_ch = lv_dq OR lv_ch = `|`
+          OR lv_ch = cl_abap_char_utilities=>newline
+          OR lv_ch = cl_abap_char_utilities=>cr_lf(1).
+        cv_bad = abap_true.
+        RETURN.
+      ELSE.
+        cv_code = cv_code && lv_ch.
+      ENDIF.
+    ELSEIF lv_ch = lv_quote.
+      " a doubled quote is part of the literal
+      CLEAR lv_next.
+      IF lv_off < lv_len.
+        lv_next = substring( val = iv_text off = lv_off len = 1 ).
+      ENDIF.
+      IF lv_next = lv_quote.
+        lv_off = lv_off + 1.
+      ELSE.
+        CLEAR lv_quote.
+      ENDIF.
+    ENDIF.
+  ENDWHILE.
+  IF lv_quote IS NOT INITIAL.
+    cv_bad = abap_true.
+  ENDIF.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form REMOTE_COUNT - how many rows a table of another system has
+*&---------------------------------------------------------------------*
+* Counts one table in another SAP system through an SM59 destination with the
+* standard remote function EM_GET_NUMBER_OF_ENTRIES (SELECT COUNT(*) in the
+* destination's logon client). No condition: that function takes none. The
+* tables closed to REMOTE_READ are closed here too; no row leaves the system.
+* params: destination, table_name
+* result: {"destination":..,"table":..,"count":N,"counted":true}
+FORM remote_count USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
+  DATA: BEGIN OF ls_input,
+          destination TYPE string,
+          table_name  TYPE string,
+        END OF ls_input.
+  DATA: lv_dest     TYPE rfcdest,
+        lv_tab      TYPE tabname,
+        lv_rfctype  TYPE rfcdes-rfctype,
+        lv_msg(255) TYPE c,
+        lv_num      TYPE string,
+        lt_rows     TYPE STANDARD TABLE OF exp_tablrows,
+        ls_row      TYPE exp_tablrows.
+  CONSTANTS lc_abap_conn TYPE rfcdes-rfctype VALUE '3'.
+
+  ev_result = '{}'.
+  /ui2/cl_json=>deserialize( EXPORTING json = iv_params CHANGING data = ls_input ).
+  lv_dest = condense( ls_input-destination ).
+  IF lv_dest IS INITIAL.
+    ev_subrc = 4. ev_message = 'REMOTE_COUNT: destination is required'.
+    RETURN.
+  ENDIF.
+  SELECT SINGLE rfctype FROM rfcdes INTO lv_rfctype WHERE rfcdest = lv_dest.
+  IF sy-subrc <> 0.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: destination { lv_dest } is not defined in SM59|.
+    RETURN.
+  ENDIF.
+  IF lv_rfctype <> lc_abap_conn.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: destination { lv_dest } is not an ABAP connection (type { lv_rfctype })|.
+    RETURN.
+  ENDIF.
+
+  lv_tab = to_upper( condense( ls_input-table_name ) ).
+  IF lv_tab IS INITIAL.
+    ev_subrc = 4. ev_message = 'REMOTE_COUNT: table_name is required'.
+    RETURN.
+  ENDIF.
+  " Credentials, user master and security tables stay closed whatever the purpose.
+  IF lv_tab = 'RFCDES' OR lv_tab = 'RSECTAB' OR lv_tab = 'RSECACTB'
+     OR lv_tab CP 'USR*' OR lv_tab CP 'UST*' OR lv_tab CP 'AGR_*'
+     OR lv_tab CP 'SSF_PSE*' OR lv_tab CP 'STRUST*' OR lv_tab CP 'SNC*'
+     OR lv_tab CP 'TRUSTED*' OR lv_tab CP 'RSAU*'.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: table { lv_tab } is not allowed|.
+    RETURN.
+  ENDIF.
+
+  ls_row-tabname = lv_tab.
+  APPEND ls_row TO lt_rows.
+  CALL FUNCTION 'EM_GET_NUMBER_OF_ENTRIES'
+    DESTINATION lv_dest
+    TABLES
+      it_tables             = lt_rows
+    EXCEPTIONS
+      system_failure        = 1 MESSAGE lv_msg
+      communication_failure = 2 MESSAGE lv_msg
+      OTHERS                = 3.
+  CASE sy-subrc.
+    WHEN 0.
+    WHEN 1. ev_subrc = 8. ev_message = |REMOTE_COUNT: system failure on { lv_dest }: { lv_msg }|.
+    WHEN 2. ev_subrc = 8. ev_message = |REMOTE_COUNT: communication failure to { lv_dest }: { lv_msg }|.
+    WHEN OTHERS. ev_subrc = 8. ev_message = |REMOTE_COUNT: EM_GET_NUMBER_OF_ENTRIES failed on { lv_dest }, sy-subrc { sy-subrc }|.
+  ENDCASE.
+  IF ev_subrc <> 0.
+    RETURN.
+  ENDIF.
+
+  CLEAR ls_row.
+  READ TABLE lt_rows INTO ls_row INDEX 1.
+  " the function answers -1 for no database table (or no table), -2 / -3 for one it will not count
+  IF sy-subrc <> 0 OR ls_row-tabrows = -1.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: table { lv_tab } is not available on { lv_dest } (missing, or no database table)|.
+    RETURN.
+  ENDIF.
+  IF ls_row-tabrows < 0.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: { lv_dest } cannot count table { lv_tab } (answer { ls_row-tabrows })|.
+    RETURN.
+  ENDIF.
+  lv_num = ls_row-tabrows.
+  CONDENSE lv_num.
+  CONCATENATE '{"destination":"' lv_dest '","table":"' lv_tab '","count":' lv_num ',"counted":true}' INTO ev_result.
+  ev_subrc = 0.
+  ev_message = 'OK'.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form VIEW_READ - rows of a dictionary view (called by TABLE_READ)
+*&---------------------------------------------------------------------*
+* A database or projection view is selected by its name. A maintenance or help
+* view has no database object: its SELECT is built from the dictionary - the
+* base tables (DD26S) joined by the view's join pairs (DD28S) or, without them,
+* by the foreign key DD26S names (DD05S); inner join, but a text table joins in
+* the logon language and keeps rows without a text; the view's fields (DD27S) and its selection
+* conditions. EVERY base table must pass the rules of TABLE_READ (credentials,
+* delivery class, customer table / personal data, SE16 authority), else the
+* view is refused. The caller's condition names view fields.
+* result: rows and count; with count_only {"rows":[],"count":N,"counted":true}
+FORM view_read USING iv_view       TYPE tabname
+                     iv_class      TYPE dd25l-viewclass
+                     iv_condition  TYPE string
+                     iv_max        TYPE i
+                     iv_count_only TYPE string
+                     iv_all        TYPE string
+                     iv_check_only TYPE string
+                     it_fields     TYPE string_table
+               CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
+
+  TYPES: BEGIN OF ty_base,
+           tabname    TYPE dd26s-tabname,
+           tabpos     TYPE dd26s-tabpos,
+           fortabname TYPE dd26s-fortabname,
+           forfield   TYPE dd26s-forfield,
+           fordir     TYPE dd26s-fordir,
+           joined     TYPE abap_bool,
+         END OF ty_base,
+         BEGIN OF ty_fk,
+           primpos  TYPE dd05s-primpos,
+           fortable TYPE dd05s-fortable,
+           forkey   TYPE dd05s-forkey,
+         END OF ty_fk,
+         BEGIN OF ty_key,
+           position  TYPE dd03l-position,
+           fieldname TYPE dd03l-fieldname,
+         END OF ty_key,
+         BEGIN OF ty_field,
+           objpos    TYPE dd27s-objpos,
+           viewfield TYPE dd27s-viewfield,
+           tabname   TYPE dd27s-tabname,
+           fieldname TYPE dd27s-fieldname,
+         END OF ty_field,
+         BEGIN OF ty_cond,
+           position  TYPE dd28s-position,
+           tabname   TYPE dd28s-tabname,
+           fieldname TYPE dd28s-fieldname,
+           negation  TYPE dd28s-negation,
+           operator  TYPE dd28s-operator,
+           constants TYPE dd28s-constants,
+           and_or    TYPE dd28s-and_or,
+         END OF ty_cond,
+         BEGIN OF ty_client,
+           tabname   TYPE dd03l-tabname,
+           fieldname TYPE dd03l-fieldname,
+         END OF ty_client.
+
+  DATA: lt_base     TYPE STANDARD TABLE OF ty_base,
+        ls_base     TYPE ty_base,
+        lt_field    TYPE STANDARD TABLE OF ty_field,
+        ls_field    TYPE ty_field,
+        lt_cond     TYPE STANDARD TABLE OF ty_cond,
+        ls_cond     TYPE ty_cond,
+        ls_next     TYPE ty_cond,
+        ls_right    TYPE ty_cond,
+        lt_client   TYPE STANDARD TABLE OF ty_client,
+        lt_names    TYPE string_table,
+        lt_full     TYPE string_table,
+        lt_viewnames TYPE string_table,
+        lv_year     TYPE c LENGTH 4,
+        lt_fk       TYPE STANDARD TABLE OF ty_fk,
+        ls_fk       TYPE ty_fk,
+        lt_keys     TYPE STANDARD TABLE OF ty_key,
+        ls_key      TYPE ty_key,
+        lv_fktab    TYPE dd26s-tabname,
+        lv_check    TYPE dd26s-tabname,
+        lv_kind     TYPE dd08l-frkart,
+        lv_lang     TYPE dd03l-fieldname,
+        lv_find     TYPE string,
+        lv_outer    TYPE abap_bool,
+        lv_next     TYPE i,
+        lt_cols     TYPE string_table,
+        lv_json     TYPE string,
+        lv_subrc    TYPE i,
+        lv_msg      TYPE string,
+        lv_out      TYPE string,
+        lv_name     TYPE string,
+        lv_part     TYPE string,
+        lv_code     TYPE string,
+        lv_upper    TYPE string,
+        lv_bad      TYPE abap_bool,
+        lv_flag     TYPE c LENGTH 1,
+        lv_len      TYPE i,
+        lv_pos      TYPE i,
+        lv_depth    TYPE i,
+        lv_char     TYPE string,
+        lv_from     TYPE string,
+        lv_on       TYPE string,
+        lv_user     TYPE string,
+        lv_view     TYPE string,
+        lv_where    TYPE string,
+        lv_join     TYPE string,
+        lv_op       TYPE string,
+        lv_value    TYPE string,
+        lv_const    TYPE string,
+        lv_max      TYPE i,
+        lv_index    TYPE i,
+        lv_left     TYPE i,
+        lv_done     TYPE abap_bool,
+        lv_direct   TYPE abap_bool,
+        lv_total    TYPE p LENGTH 16 DECIMALS 0,
+        lv_rows     TYPE string,
+        lv_cnt      TYPE string,
+        lv_count    TYPE i,
+        lt_comp     TYPE cl_abap_structdescr=>component_table,
+        lt_keep     TYPE cl_abap_structdescr=>component_table,
+        ls_comp     TYPE abap_componentdescr,
+        lo_struct   TYPE REF TO cl_abap_structdescr,
+        lo_line     TYPE REF TO cl_abap_structdescr,
+        lo_table    TYPE REF TO cl_abap_tabledescr,
+        lt_view     TYPE abap_component_view_tab,
+        ls_view     TYPE abap_simple_componentdescr,
+        lr_data     TYPE REF TO data,
+        lx_sql      TYPE REF TO cx_sy_dynamic_osql_error.
+  FIELD-SYMBOLS: <lt_data> TYPE STANDARD TABLE,
+                 <ls_base> TYPE ty_base.
+
+  ev_result = '{}'.
+  SELECT tabname tabpos fortabname forfield fordir FROM dd26s INTO TABLE lt_base
+    WHERE viewname = iv_view AND as4local = 'A'.
+  SORT lt_base BY tabpos.
+  IF lt_base IS INITIAL.
+    ev_subrc = 4. ev_message = |TABLE_READ: view { iv_view } has no base table|.
+    RETURN.
+  ENDIF.
+  " each base table under this system's own read rules. The caller's setting goes into the JSON of those checks
+  " as 'X' or nothing, never as typed: a longer text there could name another table to be checked instead
+  IF iv_all = 'X'.
+    lv_flag = 'X'.
+  ENDIF.
+  LOOP AT lt_base INTO ls_base.
+    CONCATENATE '{"table_name":"' ls_base-tabname '","check_only":"X","all_tables":"' lv_flag '"}' INTO lv_json.
+    CLEAR: lv_subrc, lv_msg, lv_out.
+    PERFORM table_read USING lv_json CHANGING lv_subrc lv_msg lv_out.
+    IF lv_subrc <> 0.
+      ev_subrc = 4. ev_message = |TABLE_READ: view { iv_view } reads table { ls_base-tabname } - { lv_msg }|.
+      RETURN.
+    ENDIF.
+  ENDLOOP.
+  IF iv_check_only = 'X'.
+    ev_subrc = 0. ev_message = 'OK'. ev_result = '{"checked":true}'.
+    RETURN.
+  ENDIF.
+
+  " the condition: no sub-queries, literals closed
+  PERFORM condition_code USING iv_condition CHANGING lv_code lv_bad.
+  IF lv_bad = abap_true.
+    ev_subrc = 4. ev_message = 'TABLE_READ: the condition has an unclosed literal, a comment or a line break'.
+    RETURN.
+  ENDIF.
+  lv_upper = to_upper( lv_code ).
+  IF lv_upper CS 'SELECT' OR lv_upper CS ' FROM ' OR lv_upper CS 'JOIN'.
+    ev_subrc = 4. ev_message = 'TABLE_READ: sub-queries are not allowed in the condition'.
+    RETURN.
+  ENDIF.
+
+  " parentheses open and close in order: the view's own conditions are joined to the caller's with AND, and a
+  " stray ) ( would step out of them
+  lv_len = strlen( lv_code ).
+  DO lv_len TIMES.
+    lv_pos = sy-index - 1.
+    lv_char = substring( val = lv_code off = lv_pos len = 1 ).
+    IF lv_char = `(`.
+      lv_depth = lv_depth + 1.
+    ELSEIF lv_char = `)`.
+      lv_depth = lv_depth - 1.
+      IF lv_depth < 0.
+        EXIT.
+      ENDIF.
+    ENDIF.
+  ENDDO.
+  IF lv_depth <> 0.
+    ev_subrc = 4. ev_message = 'TABLE_READ: the parentheses of the condition do not match'.
+    RETURN.
+  ENDIF.
+
+  SELECT objpos viewfield tabname fieldname FROM dd27s INTO TABLE lt_field
+    WHERE viewname = iv_view AND as4local = 'A'.
+  SORT lt_field BY objpos.
+  DELETE lt_field WHERE viewfield CP '.*' OR tabname IS INITIAL OR fieldname IS INITIAL.
+  IF lt_field IS INITIAL.
+    ev_subrc = 4. ev_message = |TABLE_READ: view { iv_view } has no fields|.
+    RETURN.
+  ENDIF.
+  IF iv_class = 'D' OR iv_class = 'P'.
+    lv_direct = abap_true.
+  ENDIF.
+
+  " the requested view fields (all when none)
+  LOOP AT it_fields INTO lv_name.
+    lv_name = to_upper( condense( lv_name ) ).
+    READ TABLE lt_field TRANSPORTING NO FIELDS WITH KEY viewfield = lv_name.
+    IF sy-subrc <> 0.
+      ev_subrc = 4. ev_message = |TABLE_READ: field { lv_name } is not on { iv_view }|.
+      RETURN.
+    ENDIF.
+    APPEND lv_name TO lt_names.
+  ENDLOOP.
+
+  IF lv_direct = abap_true.
+    lv_from = iv_view.
+    lt_cols = lt_names.
+    lv_where = iv_condition.
+  ELSE.
+    " client fields are handled by Open SQL itself: never named in a join or a condition
+    LOOP AT lt_base INTO ls_base.
+      SELECT tabname fieldname FROM dd03l APPENDING TABLE lt_client
+        WHERE tabname = ls_base-tabname AND as4local = 'A' AND datatype = 'CLNT'.
+    ENDLOOP.
+    SELECT position tabname fieldname negation operator constants and_or FROM dd28s INTO TABLE lt_cond
+      WHERE condname = iv_view AND as4local = 'A'.
+    SORT lt_cond BY position.
+
+    " the view's selection conditions
+    LOOP AT lt_cond INTO ls_cond WHERE negation <> 'JL' AND negation <> 'JR'.
+      READ TABLE lt_client TRANSPORTING NO FIELDS WITH KEY tabname = ls_cond-tabname fieldname = ls_cond-fieldname.
+      IF sy-subrc = 0.
+        CONTINUE.
+      ENDIF.
+      CASE ls_cond-operator.
+        WHEN 'EQ'. lv_op = '='.
+        WHEN 'NE'. lv_op = '<>'.
+        WHEN 'GT'. lv_op = '>'.
+        WHEN 'GE'. lv_op = '>='.
+        WHEN 'LT'. lv_op = '<'.
+        WHEN 'LE'. lv_op = '<='.
+        WHEN 'LK'. lv_op = 'LIKE'.
+        WHEN OTHERS.
+          ev_subrc = 4. ev_message = |TABLE_READ: view { iv_view } cannot be joined (operator { ls_cond-operator })|.
+          RETURN.
+      ENDCASE.
+      lv_const = ls_cond-constants.
+      IF lv_const IS INITIAL.
+        lv_value = `''`.
+      ELSEIF lv_const CP `'*'` OR lv_const CO '-0123456789'.
+        lv_value = lv_const.
+      ELSEIF lv_const = 'SY-LANGU' OR lv_const = 'SYST-LANGU'.
+        lv_value = |'{ sy-langu }'|.
+      ELSEIF lv_const = 'SY-DATUM' OR lv_const = 'SYST-DATUM'.
+        lv_value = |'{ sy-datum }'|.
+      ELSEIF lv_const = 'SY-DATUM+0(4)' OR lv_const = 'SYST-DATUM+0(4)'.
+        lv_year = sy-datum(4).
+        lv_value = |'{ lv_year }'|.
+      ELSE.
+        ev_subrc = 4. ev_message = |TABLE_READ: view { iv_view } cannot be joined (condition value { lv_const })|.
+        RETURN.
+      ENDIF.
+      lv_part = |{ ls_cond-tabname }~{ ls_cond-fieldname } { lv_op } { lv_value }|.
+      IF ls_cond-negation = 'NOT'.
+        lv_part = |NOT { lv_part }|.
+      ENDIF.
+      IF lv_view IS INITIAL.
+        lv_view = lv_part.
+      ELSE.
+        lv_view = |{ lv_view } { lv_join } { lv_part }|.
+      ENDIF.
+      IF ls_cond-and_or = 'OR'.
+        lv_join = 'OR'.
+      ELSE.
+        lv_join = 'AND'.
+      ENDIF.
+    ENDLOOP.
+
+    " columns as the view names them, and the caller's condition in table~field names
+    LOOP AT lt_field INTO ls_field.
+      lv_name = ls_field-viewfield.
+      APPEND lv_name TO lt_viewnames.
+      " 7.31 takes no string template as the source of APPEND: through a variable
+      lv_part = |{ ls_field-tabname }~{ ls_field-fieldname }|.
+      APPEND lv_part TO lt_full.
+      IF lt_names IS NOT INITIAL.
+        READ TABLE lt_names TRANSPORTING NO FIELDS WITH KEY table_line = lv_name.
+        IF sy-subrc <> 0.
+          CONTINUE.
+        ENDIF.
+      ENDIF.
+      lv_part = |{ lv_part } AS { ls_field-viewfield }|.
+      APPEND lv_part TO lt_cols.
+    ENDLOOP.
+    PERFORM view_condition USING iv_condition lt_viewnames lt_full CHANGING lv_user.
+    IF lv_user IS INITIAL.
+      lv_where = lv_view.
+    ELSEIF lv_view IS INITIAL.
+      lv_where = lv_user.
+    ELSE.
+      lv_where = |( { lv_user } ) AND ( { lv_view } )|.
+    ENDIF.
+
+    " FROM: the first table, then every other one as soon as a join condition reaches a joined table
+    READ TABLE lt_base ASSIGNING <ls_base> INDEX 1.
+    lv_from = <ls_base>-tabname.
+    <ls_base>-joined = abap_true.
+    lv_left = lines( lt_base ) - 1.
+    WHILE lv_left > 0.
+      lv_done = abap_false.
+      LOOP AT lt_base ASSIGNING <ls_base> WHERE joined = abap_false.
+        CLEAR lv_on.
+        lv_index = 0.
+        LOOP AT lt_cond INTO ls_cond.
+          lv_index = sy-tabix.
+          IF ls_cond-negation <> 'JL'.
+            CONTINUE.
+          ENDIF.
+          lv_next = lv_index + 1.
+          READ TABLE lt_cond INTO ls_right INDEX lv_next.
+          IF sy-subrc <> 0 OR ls_right-negation <> 'JR'.
+            CONTINUE.
+          ENDIF.
+          " one side is the new table, the other already joined
+          IF ls_cond-tabname = <ls_base>-tabname.
+            READ TABLE lt_base TRANSPORTING NO FIELDS WITH KEY tabname = ls_right-tabname joined = abap_true.
+          ELSEIF ls_right-tabname = <ls_base>-tabname.
+            READ TABLE lt_base TRANSPORTING NO FIELDS WITH KEY tabname = ls_cond-tabname joined = abap_true.
+          ELSE.
+            CONTINUE.
+          ENDIF.
+          IF sy-subrc <> 0.
+            CONTINUE.
+          ENDIF.
+          READ TABLE lt_client TRANSPORTING NO FIELDS WITH KEY tabname = ls_cond-tabname fieldname = ls_cond-fieldname.
+          IF sy-subrc = 0.
+            CONTINUE.
+          ENDIF.
+          IF ls_cond-operator <> 'EQ'.
+            ev_subrc = 4. ev_message = |TABLE_READ: view { iv_view } cannot be joined (operator { ls_cond-operator })|.
+            RETURN.
+          ENDIF.
+          lv_part = |{ ls_cond-tabname }~{ ls_cond-fieldname } = { ls_right-tabname }~{ ls_right-fieldname }|.
+          IF lv_on IS INITIAL.
+            lv_on = lv_part.
+          ELSE.
+            lv_on = |{ lv_on } AND { lv_part }|.
+          ENDIF.
+        ENDLOOP.
+        " no join pairs (a maintenance or help view): the foreign key DD26S names for this table
+        lv_outer = abap_false.
+        IF lv_on IS INITIAL AND <ls_base>-forfield IS NOT INITIAL AND <ls_base>-fortabname <> <ls_base>-tabname.
+          READ TABLE lt_base TRANSPORTING NO FIELDS WITH KEY tabname = <ls_base>-fortabname joined = abap_true.
+          IF sy-subrc = 0.
+            " I: the key is on the new table and points at the joined one; E: the other way round
+            IF <ls_base>-fordir = 'I'.
+              lv_fktab = <ls_base>-tabname.
+              lv_check = <ls_base>-fortabname.
+            ELSE.
+              lv_fktab = <ls_base>-fortabname.
+              lv_check = <ls_base>-tabname.
+            ENDIF.
+            CLEAR: lt_fk, lt_keys.
+            SELECT primpos fortable forkey FROM dd05s INTO TABLE lt_fk
+              WHERE tabname = lv_fktab AND fieldname = <ls_base>-forfield AND as4local = 'A'.
+            SORT lt_fk BY primpos.
+            " DD05S-PRIMPOS counts the key fields of the check table
+            SELECT position fieldname FROM dd03l INTO TABLE lt_keys
+              WHERE tabname = lv_check AND as4local = 'A' AND keyflag = 'X'.
+            DELETE lt_keys WHERE fieldname CP '.*'.
+            SORT lt_keys BY position.
+            LOOP AT lt_fk INTO ls_fk.
+              lv_next = ls_fk-primpos.
+              READ TABLE lt_keys INTO ls_key INDEX lv_next.
+              IF sy-subrc <> 0.
+                CONTINUE.
+              ENDIF.
+              READ TABLE lt_client TRANSPORTING NO FIELDS WITH KEY tabname = lv_check fieldname = ls_key-fieldname.
+              IF sy-subrc = 0.
+                CONTINUE.
+              ENDIF.
+              IF ls_fk-fortable IS INITIAL AND ls_fk-forkey CP `'*'`.
+                lv_part = |{ lv_check }~{ ls_key-fieldname } = { ls_fk-forkey }|.
+              ELSEIF ls_fk-fortable IS INITIAL OR ls_fk-fortable = '*'.
+                CONTINUE.
+              ELSE.
+                IF ls_fk-fortable <> <ls_base>-tabname.
+                  READ TABLE lt_base TRANSPORTING NO FIELDS WITH KEY tabname = ls_fk-fortable joined = abap_true.
+                  IF sy-subrc <> 0.
+                    CLEAR lv_on.
+                    EXIT.
+                  ENDIF.
+                ENDIF.
+                lv_part = |{ lv_check }~{ ls_key-fieldname } = { ls_fk-fortable }~{ ls_fk-forkey }|.
+              ENDIF.
+              IF lv_on IS INITIAL.
+                lv_on = lv_part.
+              ELSE.
+                lv_on = |{ lv_on } AND { lv_part }|.
+              ENDIF.
+            ENDLOOP.
+            " a text table: the logon language only, and a row without a text stays (unless the condition names it)
+            IF lv_on IS NOT INITIAL AND <ls_base>-fordir = 'I'.
+              CLEAR lv_kind.
+              SELECT SINGLE frkart FROM dd08l INTO lv_kind
+                WHERE tabname = lv_fktab AND fieldname = <ls_base>-forfield AND as4local = 'A' AND as4vers = '0000'.
+              IF lv_kind = 'TEXT'.
+                SELECT SINGLE fieldname FROM dd03l INTO lv_lang
+                  WHERE tabname = <ls_base>-tabname AND as4local = 'A' AND as4vers = '0000'
+                    AND keyflag = 'X' AND datatype = 'LANG'.
+                IF sy-subrc = 0.
+                  lv_on = |{ lv_on } AND { <ls_base>-tabname }~{ lv_lang } = '{ sy-langu }'|.
+                  lv_find = |{ <ls_base>-tabname }~|.
+                  IF lv_where NS lv_find.
+                    lv_outer = abap_true.
+                  ENDIF.
+                ENDIF.
+              ENDIF.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+        IF lv_on IS NOT INITIAL.
+          IF lv_outer = abap_true.
+            lv_from = |{ lv_from } LEFT OUTER JOIN { <ls_base>-tabname } ON { lv_on }|.
+          ELSE.
+            lv_from = |{ lv_from } INNER JOIN { <ls_base>-tabname } ON { lv_on }|.
+          ENDIF.
+          <ls_base>-joined = abap_true.
+          lv_left = lv_left - 1.
+          lv_done = abap_true.
+          EXIT.
+        ENDIF.
+      ENDLOOP.
+      IF lv_done = abap_false.
+        ev_subrc = 4. ev_message = |TABLE_READ: view { iv_view } cannot be joined (no join condition)|.
+        RETURN.
+      ENDIF.
+    ENDWHILE.
+  ENDIF.
+
+  IF iv_count_only = 'X'.
+    TRY.
+        SELECT COUNT(*) FROM (lv_from) INTO lv_total
+          WHERE (lv_where).
+      CATCH cx_sy_dynamic_osql_error INTO lx_sql.
+        ev_subrc = 8. ev_message = lx_sql->get_text( ).
+        RETURN.
+    ENDTRY.
+    lv_cnt = lv_total.
+    CONDENSE lv_cnt.
+    CONCATENATE '{"rows":[],"count":' lv_cnt ',"counted":true}' INTO ev_result.
+    ev_subrc = 0.
+    ev_message = 'OK'.
+    RETURN.
+  ENDIF.
+
+  lv_max = iv_max.
+  IF lv_max <= 0. lv_max = 500. ENDIF.
+  IF lv_max > 5000. lv_max = 5000. ENDIF.
+
+  " the result line: the view's own type, the requested fields only
+  lo_struct ?= cl_abap_typedescr=>describe_by_name( iv_view ).
+  lt_view = lo_struct->get_included_view( ).
+  LOOP AT lt_view INTO ls_view.
+    CLEAR ls_comp.
+    ls_comp-name = ls_view-name.
+    ls_comp-type = ls_view-type.
+    APPEND ls_comp TO lt_comp.
+  ENDLOOP.
+  IF lt_names IS INITIAL.
+    lt_keep = lt_comp.
+  ELSE.
+    LOOP AT lt_names INTO lv_name.
+      READ TABLE lt_comp INTO ls_comp WITH KEY name = lv_name.
+      IF sy-subrc = 0.
+        APPEND ls_comp TO lt_keep.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+  lo_line  = cl_abap_structdescr=>create( p_components = lt_keep ).
+  lo_table = cl_abap_tabledescr=>create( p_line_type = lo_line ).
+  CREATE DATA lr_data TYPE HANDLE lo_table.
+  ASSIGN lr_data->* TO <lt_data>.
+
+  TRY.
+      IF lt_cols IS INITIAL.
+        SELECT * FROM (lv_from) UP TO lv_max ROWS
+          INTO CORRESPONDING FIELDS OF TABLE <lt_data>
+          WHERE (lv_where).
+      ELSE.
+        SELECT (lt_cols) FROM (lv_from) UP TO lv_max ROWS
+          INTO CORRESPONDING FIELDS OF TABLE <lt_data>
+          WHERE (lv_where).
+      ENDIF.
+    CATCH cx_sy_dynamic_osql_error INTO lx_sql.
+      ev_subrc = 8. ev_message = lx_sql->get_text( ).
+      RETURN.
+  ENDTRY.
+
+  lv_rows = /ui2/cl_json=>serialize( data = <lt_data> ).
+  lv_count = lines( <lt_data> ).
+  lv_cnt = lv_count.
+  CONDENSE lv_cnt.
+  CONCATENATE '{"rows":' lv_rows ',"count":' lv_cnt '}' INTO ev_result.
+  ev_subrc = 0.
+  ev_message = 'OK'.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form VIEW_CONDITION - view field names of a condition as table~field
+*&---------------------------------------------------------------------*
+* Words outside quoted values that name a view field are replaced; the literals
+* stay as typed.
+FORM view_condition USING iv_text TYPE string
+                          it_names TYPE string_table
+                          it_full  TYPE string_table
+                    CHANGING cv_text TYPE string.
+  DATA: lv_len   TYPE i,
+        lv_off   TYPE i,
+        lv_ch    TYPE string,
+        lv_word  TYPE string,
+        lv_upper TYPE string,
+        lv_full  TYPE string,
+        lv_quote TYPE string,
+        lv_chars TYPE string,
+        lv_sq    TYPE string,
+        lv_bq    TYPE string,
+        lv_index TYPE i.
+
+  CLEAR cv_text.
+  lv_chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_/'.
+  lv_sq = `'`.
+  lv_bq = '`'.
+  lv_len = strlen( iv_text ).
+  WHILE lv_off <= lv_len.
+    CLEAR lv_ch.
+    IF lv_off < lv_len.
+      lv_ch = substring( val = iv_text off = lv_off len = 1 ).
+    ENDIF.
+    IF lv_quote IS INITIAL AND lv_off < lv_len AND lv_ch CO lv_chars.
+      lv_word = lv_word && lv_ch.
+    ELSE.
+      IF lv_word IS NOT INITIAL.
+        lv_upper = to_upper( lv_word ).
+        READ TABLE it_names TRANSPORTING NO FIELDS WITH KEY table_line = lv_upper.
+        IF sy-subrc = 0.
+          lv_index = sy-tabix.
+          READ TABLE it_full INTO lv_full INDEX lv_index.
+          cv_text = cv_text && lv_full.
+        ELSE.
+          cv_text = cv_text && lv_word.
+        ENDIF.
+        CLEAR lv_word.
+      ENDIF.
+      IF lv_off < lv_len.
+        cv_text = cv_text && lv_ch.
+        IF lv_quote IS INITIAL.
+          IF lv_ch = lv_sq OR lv_ch = lv_bq.
+            lv_quote = lv_ch.
+          ENDIF.
+        ELSEIF lv_ch = lv_quote.
+          CLEAR lv_quote.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+    lv_off = lv_off + 1.
+  ENDWHILE.
 ENDFORM.
