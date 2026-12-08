@@ -27,14 +27,16 @@ FUNCTION zmcp_cts_manage
 *               owner is changed last (the request is then no longer the caller's)
 *
 * Guards (everything is checked before anything is written):
-*   development-type client (T000-CCCATEGORY C / D / E); request only, never
+*   development client (T000-CCCATEGORY C only); request only, never
 *   a task; the request is locked FIRST and read / checked under the lock;
 *   type K / W; modifiable (status D); owned by the connected user;
 *   S_TRANSPRT change authority; changeable per TRINT_CHECK_REQUEST_CHANGEABLE
 *   (system, client, release); a new target passes TR_CHECK_TRANSPORT_TARGET and
 *   TR_REQ_CHECK_HEADER; objects of ADD_OBJECT are Z / Y; at most 50 objects;
 *   owner names longer than 12 characters are refused.
-*   NO release, NO delete, NO task handling.
+*   a target change to LOCAL is refused while the request holds objects.
+*   NO release, NO delete, NO task handling (ADD_OBJECT may still make the
+*   caller's own task through the standard CTS recording, as in SE09).
 *
 * EV_RESULT  {"request","task","type","description","target","owner","client",
 *             "status","added":[],"changed":[]}   (read back from E070 / E07T / E071)
@@ -107,7 +109,7 @@ FUNCTION zmcp_cts_manage
 
   " ---- development-type clients only ---------------------------------
   SELECT SINGLE cccategory FROM t000 INTO lv_cccat WHERE mandt = sy-mandt.
-  IF sy-subrc <> 0 OR ( lv_cccat <> 'C' AND lv_cccat <> 'D' AND lv_cccat <> 'E' ).
+  IF sy-subrc <> 0 OR lv_cccat <> 'C'.
     ev_subrc = 4. ev_message = |CTS_MANAGE: client { sy-mandt } (role "{ lv_cccat }") - development clients only|.
     RETURN.
   ENDIF.
@@ -195,19 +197,38 @@ FUNCTION zmcp_cts_manage
           EXIT.
         ENDIF.
 
+        " iv_with_badi_check came with SAP Note 2205369: pass it only where the FM has it
+        SELECT SINGLE parameter FROM fupararef INTO @DATA(lv_badi_par)
+          WHERE funcname = 'TR_INSERT_REQUEST_WITH_TASKS' AND parameter = 'IV_WITH_BADI_CHECK'.
         CLEAR: sy-msgid, sy-msgno.
-        CALL FUNCTION 'TR_INSERT_REQUEST_WITH_TASKS'
-          EXPORTING  iv_type            = lv_type
-                     iv_text            = lv_text
-                     iv_owner           = sy-uname
-                     iv_target          = lv_target
-                     it_users           = VALUE scts_users( ( user = sy-uname ) )
-                     iv_with_badi_check = 'X'
-          IMPORTING  es_request_header  = ls_hdr
-                     et_task_headers   = lt_tasks
-          EXCEPTIONS insert_failed     = 1
-                     enqueue_failed    = 2
-                     OTHERS            = 3.
+        IF sy-subrc = 0.
+          CALL FUNCTION 'TR_INSERT_REQUEST_WITH_TASKS'
+            EXPORTING  iv_type            = lv_type
+                       iv_text            = lv_text
+                       iv_owner           = sy-uname
+                       iv_target          = lv_target
+                       it_users           = VALUE scts_users( ( user = sy-uname ) )
+                       iv_with_badi_check = 'X'
+            IMPORTING  es_request_header  = ls_hdr
+                       et_task_headers   = lt_tasks
+            EXCEPTIONS insert_failed     = 1
+                       enqueue_failed    = 2
+                       error_message     = 9
+                       OTHERS            = 3.
+        ELSE.
+          CALL FUNCTION 'TR_INSERT_REQUEST_WITH_TASKS'
+            EXPORTING  iv_type            = lv_type
+                       iv_text            = lv_text
+                       iv_owner           = sy-uname
+                       iv_target          = lv_target
+                       it_users           = VALUE scts_users( ( user = sy-uname ) )
+            IMPORTING  es_request_header  = ls_hdr
+                       et_task_headers   = lt_tasks
+            EXCEPTIONS insert_failed     = 1
+                       enqueue_failed    = 2
+                       error_message     = 9
+                       OTHERS            = 3.
+        ENDIF.
         IF sy-subrc <> 0.
           IF sy-msgid IS INITIAL.
             lv_msg = 'no message'.
@@ -416,12 +437,14 @@ FUNCTION zmcp_cts_manage
                          iv_activity   = 'CHUS'
               EXCEPTIONS OTHERS        = 1.
             IF sy-subrc <> 0.
+              CLEAR: sy-msgid, sy-msgno.
               CALL FUNCTION 'TR_AUTHORITY_CHECK_TRFUNCTION'
                 EXPORTING  iv_trfunction = ls_e070-trfunction
                            iv_activity   = 'ASSG'
                 EXCEPTIONS OTHERS        = 1.
             ENDIF.
             IF sy-subrc = 0.
+              CLEAR: sy-msgid, sy-msgno.
               CALL FUNCTION 'TR_AUTHORITY_CHECK_TRFUNCTION'
                 EXPORTING  iv_trfunction = ls_e070-trfunction
                            iv_activity   = 'SHOW'
@@ -438,6 +461,15 @@ FUNCTION zmcp_cts_manage
               EXIT.
             ENDIF.
           ENDIF.
+          IF lv_target_set = abap_true AND lv_target IS INITIAL.
+            " a local request exports nothing at release: do not strand objects already recorded
+            SELECT SINGLE trkorr FROM e071 INTO lv_found
+              WHERE trkorr IN ( SELECT trkorr FROM e070 WHERE trkorr = lv_trkorr OR strkorr = lv_trkorr ).
+            IF sy-subrc = 0.
+              ev_subrc = 4. ev_message = |CTS_MANAGE: { lv_trkorr } holds objects - its target cannot be set to LOCAL, nothing was changed|.
+              EXIT.
+            ENDIF.
+          ENDIF.
           IF lv_desc IS INITIAL AND lv_target_set = abap_false AND lv_owner IS INITIAL.
             ev_subrc = 4. ev_message = 'CTS_MANAGE: nothing to change (description, target, owner)'.
             EXIT.
@@ -451,6 +483,7 @@ FUNCTION zmcp_cts_manage
                        it_objects     = lt_obj
             IMPORTING  ev_no_recording = lv_norec
             EXCEPTIONS cancel         = 1
+                       error_message  = 9
                        OTHERS     = 2.
           IF sy-subrc <> 0.
             IF sy-msgid IS INITIAL.
@@ -483,7 +516,8 @@ FUNCTION zmcp_cts_manage
             CALL FUNCTION 'TRINT_UPDATE_COMM_HEADER'
               EXPORTING  wi_e070     = ls_e070
                          wi_sel_e070 = 'X'
-              EXCEPTIONS OTHERS      = 1.
+              EXCEPTIONS error_message = 9
+                         OTHERS      = 1.
             IF sy-subrc <> 0.
               ROLLBACK WORK.
               ev_subrc = 8. ev_message = |CTS_MANAGE: target of { lv_trkorr } not changed - nothing was changed|.
@@ -498,7 +532,8 @@ FUNCTION zmcp_cts_manage
             CALL FUNCTION 'TRINT_UPDATE_COMM_HEADER'
               EXPORTING  wi_e07t     = ls_e07t
                          wi_sel_e07t = 'X'
-              EXCEPTIONS OTHERS      = 1.
+              EXCEPTIONS error_message = 9
+                         OTHERS      = 1.
             IF sy-subrc <> 0.
               ROLLBACK WORK.
               ev_subrc = 8. ev_message = |CTS_MANAGE: description of { lv_trkorr } not changed - nothing was changed|.
@@ -542,7 +577,8 @@ FUNCTION zmcp_cts_manage
           EXPORTING  wi_dialog = space
                      wi_trkorr = lv_trkorr
                      wi_user   = lv_owner
-          EXCEPTIONS OTHERS    = 1.
+          EXCEPTIONS error_message = 9
+                     OTHERS    = 1.
         IF sy-subrc <> 0.
           IF sy-msgid IS INITIAL.
             lv_msg = 'no message'.
