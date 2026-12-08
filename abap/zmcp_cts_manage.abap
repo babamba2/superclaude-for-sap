@@ -27,7 +27,8 @@ FUNCTION zmcp_cts_manage
 *               owner is changed last (the request is then no longer the caller's)
 *
 * Guards (everything is checked before anything is written):
-*   development client (T000-CCCATEGORY C only); request only, never
+*   development client (T000-CCCATEGORY C or D; production, test, training and
+*   SAP reference clients are refused); request only, never
 *   a task; the request is locked FIRST and read / checked under the lock;
 *   type K / W; modifiable (status D); owned by the connected user;
 *   S_TRANSPRT change authority; changeable per TRINT_CHECK_REQUEST_CHANGEABLE
@@ -109,7 +110,7 @@ FUNCTION zmcp_cts_manage
 
   " ---- development-type clients only ---------------------------------
   SELECT SINGLE cccategory FROM t000 INTO lv_cccat WHERE mandt = sy-mandt.
-  IF sy-subrc <> 0 OR lv_cccat <> 'C'.
+  IF sy-subrc <> 0 OR ( lv_cccat <> 'C' AND lv_cccat <> 'D' ).
     ev_subrc = 4. ev_message = |CTS_MANAGE: client { sy-mandt } (role "{ lv_cccat }") - development clients only|.
     RETURN.
   ENDIF.
