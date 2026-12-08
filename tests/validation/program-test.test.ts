@@ -954,6 +954,9 @@ describe('server-side masking (MCP mask argument)', () => {
   it('production reads wait for proof that the server masks', () => {
     const { root, runDir } = run('gate-prd', 'prd');
     const read = sap('GetRemoteTableContents', { table_name: 'EKPO', destination: 'PRD100', mask: { salt: SALT } }, root);
+    // the masked DEV probe itself is not held back by the proof it makes (it reads the connected system)
+    expect(gate(sap('GetSqlQuery', { sql_query: 'SELECT mandt FROM t000 UP TO 1 ROWS', mask: { salt: SALT } }, root))).toBeNull();
+    expect(gate(sap('GetSqlQuery', { sql_query: 'SELECT mandt FROM t000 UP TO 1 ROWS' }, root))).toMatch(/must be masked/);
     expect(gate(read)).toMatch(/need proof that the MCP server masks/);
     // an old server ignores `mask`: the probe comes back unmasked → still no proof
     capture(root, 'GetSqlQuery', { sql_query: 'SELECT mandt FROM t000', mask: { salt: SALT } }, JSON.stringify({ rows: [{ MANDT: '100' }] }), false);
