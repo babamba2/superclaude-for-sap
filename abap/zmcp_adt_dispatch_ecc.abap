@@ -54,6 +54,8 @@ FUNCTION zmcp_adt_dispatch
 *                  destination (EM_GET_NUMBER_OF_ENTRIES) (FORM remote_count)
 * MSAG_UPDATE    - add / change / delete messages of a Z/Y message class,
 *                  forwards to ZMCP_MSAG_UPDATE (FORM msag_update)
+* CTS_MANAGE     - create / change a transport request (ADT cannot on BASIS < 7.50),
+*                  forwards to ZMCP_CTS_MANAGE (FORM cts_manage)
 
   CLEAR: ev_subrc, ev_message, ev_result.
 
@@ -101,6 +103,9 @@ FUNCTION zmcp_adt_dispatch
         WHEN 'MSAG_UPDATE'.
           PERFORM msag_update USING iv_params
                               CHANGING ev_subrc ev_message ev_result.
+        WHEN 'CTS_MANAGE'.
+          PERFORM cts_manage USING iv_params
+                             CHANGING ev_subrc ev_message ev_result.
         WHEN OTHERS.
           ev_subrc = 4.
           ev_message = |Unknown action: { iv_action }|.
@@ -2497,4 +2502,24 @@ FORM view_condition USING iv_text TYPE string
     ENDIF.
     lv_off = lv_off + 1.
   ENDWHILE.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*& Form CTS_MANAGE - create / change a transport request (ZMCP_CTS_MANAGE)
+*&---------------------------------------------------------------------*
+FORM cts_manage USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
+  DATA: BEGIN OF ls_input,
+          action TYPE string,
+        END OF ls_input.
+  DATA lv_subrc TYPE sysubrc.
+
+  /ui2/cl_json=>deserialize( EXPORTING json = iv_params CHANGING data = ls_input ).
+  CALL FUNCTION 'ZMCP_CTS_MANAGE'
+    EXPORTING iv_action  = ls_input-action
+              iv_params  = iv_params
+    IMPORTING ev_subrc   = lv_subrc
+              ev_message = ev_message
+              ev_result  = ev_result.
+  ev_subrc = lv_subrc.
+  IF ev_result IS INITIAL. ev_result = '{}'. ENDIF.
 ENDFORM.

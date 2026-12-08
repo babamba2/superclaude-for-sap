@@ -250,3 +250,31 @@ Deletes a Z/Y Adobe form (SFPF, with its layout and generated function module) o
 **Sources:** `zmcp_fp_delete.abap` (FM `ZMCP_FP_DELETE`: IV_NAME, IV_KIND `FORM` | `INTERFACE`, IV_CONFIRM → EV_SUBRC / EV_MESSAGE / EV_RESULT `{"name","kind","package","usedBy","deleted","tadirLeft"}`), `zmcp_adt_dispatch_fp_delete_branch.abap` (`WHEN 'FP_DELETE'.` plus `FORM fp_delete_call`).
 
 **Install (DEV only):** create the FM in `ZMCP_FP` ($TMP) — **not** remote-enabled — with the source, activate; read and back up the live `ZMCP_ADT_DISPATCH`, add the branch and the FORM, activate. Test: dry run on an existing `$TMP` interface, a refused call on a used interface and on a transportable object, then one real delete of an interface and one of a form through the dispatcher (no dialog may appear in the RFC session). Until the branch is in, `DeleteAdobeForm` answers with an install hint (`Unknown action: FP_DELETE`).
+
+## ZMCP_CTS_MANAGE + dispatcher action CTS_MANAGE (CreateTransport fallback, UpdateTransport)
+
+Creates and changes transport requests through the CTS function modules, for systems whose ADT cannot: on BASIS < 7.50 the `/sap/bc/cts/transportrequests` endpoint has no create (`CreateTransport` answers "not supported on legacy SAP systems"), and ADT has no change API for requests there. `CreateTransport` takes this route on that answer; `UpdateTransport` always does. **Writes to the transport system - DEV systems only.** ECC / BASIS 7.40+ (`/UI2/CL_JSON`); no 7.31 variant.
+
+**Sources:** `zmcp_cts_manage.abap` (FM `ZMCP_CTS_MANAGE`, one self-contained source, no FORM), `zmcp_adt_dispatch_cts_branch.abap` (`WHEN 'CTS_MANAGE'.` plus `FORM cts_manage`; already in `zmcp_adt_dispatch_ecc.abap`).
+
+**Interface of ZMCP_CTS_MANAGE:**
+| Parameter | Type | Direction | Description |
+|-----------|------|-----------|-------------|
+| IV_ACTION | STRING | Import | `CREATE`, `ADD_OBJECT` or `CHANGE` |
+| IV_PARAMS | STRING | Import | JSON of the action (below) |
+| EV_SUBRC | SYSUBRC | Export | 0 = ok, 4 = refused (nothing changed), 8 = error |
+| EV_MESSAGE | STRING | Export | Error / info message |
+| EV_RESULT | STRING | Export | JSON `{"request","task","type","description","target","owner","client","status","added":[],"changed":[]}`, read back from E070 / E07T / E071 |
+
+- `CREATE` `{"type":"workbench|customizing","description":"...","target":"SID|SID.nnn|/GROUP/"}`: `TR_INSERT_REQUEST_WITH_TASKS` (with the CTS_REQUEST_CHECK BAdI, and a task for the owner), owner always the connected user. No target, `-` or `LOCAL` = a local request (target `LOCAL`; an empty target would take the default consolidation target).
+- `ADD_OBJECT` `{"request":"...","objects":[{"pgmid":"R3TR","object":"PROG","obj_name":"ZFOO"}]}`: `TR_RECORD_OBJ_CHANGE_TO_REQ`, Z / Y objects only, R3TR objects must exist in TADIR, at most 50, each one read back from E071.
+- `CHANGE` `{"request":"...","description":"...","target":"SID","owner":"USER"}`: description / target through `TRINT_UPDATE_COMM_HEADER`, owner last through `TR_CHANGE_USERNAME` (no dialog). A field left out stays as it is; target `-` or `LOCAL` clears it. Target and description are written in one unit of work: the first failure rolls both back.
+
+Refused (nothing changed): a client that is not development-type (T000-CCCATEGORY C / D / E), a task, a type other than K / W, a request that is not modifiable (status D) or not owned by the connected user (read and checked under the request lock, taken first), no `S_TRANSPRT` change authority (`TTYPE` `DTRA` workbench / `CUST` customizing, `ACTVT` 02), a request `TRINT_CHECK_REQUEST_CHANGEABLE` refuses (other system / client), a target `TR_CHECK_TRANSPORT_TARGET` or `TR_REQ_CHECK_HEADER` refuses, an unknown new owner, an owner change without `CHUS` / `ASSG` or to a user who cannot display requests, a user name longer than 12 characters. **No release, no delete, no task handling.**
+
+**Install (per DEV system, each step needs a transport and the user's OK):**
+1. Create FM `ZMCP_CTS_MANAGE` in function group `ZMCP_ADT_UTILS` - **not** remote-enabled - with `zmcp_cts_manage.abap`; activate.
+2. Read and back up the **live** `ZMCP_ADT_DISPATCH`, add `zmcp_adt_dispatch_cts_branch.abap`, activate.
+3. Test: `CreateTransport` (expect a new request of the connected user, read back), `UpdateTransport` with one object and a new description, a refused call on a released request and on one of another user, then change the owner of a test request. Check the request in SE09 / SE10. The `S_TRANSPRT` values (`TTYPE`, `ACTVT`) and the local-target behaviour are desk-checked only: test a CHANGE and a `LOCAL` create on the first system and fix the guard if it refuses a user who may change requests.
+
+Until step 2 is done the tools answer with an install hint (`Unknown action: CTS_MANAGE`).

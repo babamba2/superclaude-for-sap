@@ -131,6 +131,8 @@ On S/4HANA install only the two `ZMCP_WL` rows (the four DDIC rows stay ECC-only
 
 **Message class writes (ECC 7.40 and S/4HANA):** `ZMCP_MSAG_UPDATE` (group `ZMCP_ADT_UTILS`, source `abap/zmcp_msag_update.abap`, not remote-enabled) — `UpdateMessageClass` deletes messages through it (dispatcher action `MSAG_UPDATE`, in both dispatcher sources of 9a) and falls back to it when ADT fails. Install it before the dispatcher upload; skip on BASIS 7.31. Details: `abap/README.md`.
 
+**Transport requests on ECC (BASIS < 7.50, DEV only):** `ZMCP_CTS_MANAGE` (group `ZMCP_ADT_UTILS`, source `abap/zmcp_cts_manage.abap`, not remote-enabled) — `CreateTransport` falls back to it where ADT cannot create a request, and `UpdateTransport` (objects, description, target, owner of an own request) always uses it (dispatcher action `CTS_MANAGE`, in `zmcp_adt_dispatch_ecc.abap`). Never releases or deletes. Install it before the dispatcher upload; skip on S/4HANA and BASIS 7.31. Details: `abap/README.md`.
+
 After the last upload call `ReloadProfile` before testing — an open RFC session keeps the old function group loaded and answers `CX_SY_DYN_CALL_ILLEGAL_FUNC` for the new FMs.
 
 ## 9b. ALV OOP Reuse Handlers `ZIF_S4SAP_CM` / `ZCX_S4SAP_EXCP` / `ZCL_S4SAP_CM_*`
