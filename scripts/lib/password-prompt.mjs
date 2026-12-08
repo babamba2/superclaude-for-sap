@@ -4,7 +4,8 @@
  * Opens a window outside the Claude Code chat so the password is typed there
  * and never enters the conversation transcript:
  *   - Windows: a new PowerShell console window (Read-Host -AsSecureString)
- *   - macOS:   osascript `display dialog ... with hidden answer`
+ *   - macOS:   osascript `display dialog ... with hidden answer` (title and
+ *              message as argv, so no AppleScript escaping is involved)
  *   - Linux:   zenity --password, then kdialog --password
  *
  * Windows hand-off: the visible console cannot write to our stdout pipe, so it
@@ -96,19 +97,40 @@ function promptWindows(env) {
   );
 }
 
-function promptMac(env) {
-  const script =
-    'text returned of (display dialog (system attribute "SC4SAP_PW_MESSAGE") ' +
-    'with title (system attribute "SC4SAP_PW_TITLE") default answer "" with hidden answer)';
-  const r = run('osascript', ['-e', script], env);
+/**
+ * osascript arguments for the macOS dialog. Title and message are passed as
+ * argv items (`on run argv`), never spliced into the script, so quotes,
+ * backslashes and non-ASCII text (em dash, Korean) need no AppleScript
+ * escaping; osascript decodes argv as UTF-8 (`system attribute` does not).
+ */
+export function macDialogArgs(title, message) {
+  return [
+    '-e', 'on run argv',
+    '-e', 'activate',
+    '-e', 'text returned of (display dialog (item 2 of argv) with title (item 1 of argv) ' +
+      'default answer "" with hidden answer with icon note)',
+    '-e', 'end run',
+    String(title),
+    String(message),
+  ];
+}
+
+/** Maps an osascript result to the password, null (cancelled) or an error. */
+export function readMacDialogResult(r) {
   if (r.error) throw new PasswordPromptUnavailableError(r.error.message);
-  // -128 = user pressed Cancel.
+  // -128 = user pressed Cancel ("User canceled. (-128)").
   if (r.status !== 0) {
     if (/-128/.test(r.stderr || '')) return null;
-    throw new PasswordPromptUnavailableError(`osascript exited ${r.status}`);
+    throw new PasswordPromptUnavailableError(
+      `osascript exited ${r.status}: ${String(r.stderr || '').trim().split('\n')[0] || 'no output'}`,
+    );
   }
   const pw = String(r.stdout || '').replace(/\r?\n$/, '');
   return pw || null;
+}
+
+function promptMac(env) {
+  return readMacDialogResult(run('osascript', macDialogArgs(env.SC4SAP_PW_TITLE, env.SC4SAP_PW_MESSAGE), {}));
 }
 
 function promptLinux(env) {
@@ -130,6 +152,9 @@ function promptLinux(env) {
 }
 
 export function promptPassword({ title = 'sc4sap', message = 'Enter SAP password' } = {}) {
+  // Test suite only (tests/fixtures/password-store-preload.mjs): a fake window.
+  const hook = globalThis.__sc4sapTestHooks?.prompt;
+  if (hook) return hook({ title, message });
   const env = { SC4SAP_PW_TITLE: title, SC4SAP_PW_MESSAGE: message };
   if (process.platform === 'win32') return promptWindows(env);
   if (process.platform === 'darwin') return promptMac(env);

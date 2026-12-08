@@ -24,3 +24,7 @@ MM.PERIOD.GET T5-PER1 PASS (1100: current 10/2026, previous 09/2026)
 MM.STOCK.GET T5-STK1 PASS, T5-STK2 PASS (unknown parameter refused)
 MM.IV.LIST_BLOCKED T5-IVB1 PASS (5 rows, truncated)
 MM.GR.POST stock_type: MM-088 PASS (X, TESTRUN, PO snapshot unchanged), MM-088X PASS (Z refused)
+# 2026-12-03 impact graph slice 1a, ECC 7.40 DEV (client 300, QUERY only)
+P MM.STOCK.GET matnr echoed as MATNR in every row (ty_s: matnr is the LAST component, the SELECT fills by position); live read-back, columns WERKS LGORT LABST MEINS MATNR
+# 2026-12-03 impact graph procurement domain, ECC 7.40 DEV (client 300, QUERY only)
+P MM.PO.LIST_OPEN date_basis all_open, include_unreleased true, max_rows 2: 2 open schedule lines, truncated true; typed rows with lifnr, werks, eindt, menge, open_qty, meins; matnr absent on a service item (initial)

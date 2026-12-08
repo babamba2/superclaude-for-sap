@@ -541,7 +541,46 @@
           "level": "scenario",
           "evidence": "configs/CO/actions-evidence/S4816-DEV-scenarios.txt"
         }
-      ]
+      ],
+      "result": {
+        "node": "co_amounts",
+        "shape": "table",
+        "fields": [
+          {
+            "name": "kostl"
+          },
+          {
+            "name": "kstar",
+            "fact": true
+          },
+          {
+            "name": "period"
+          },
+          {
+            "name": "plan",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "actual",
+            "type": "decimal",
+            "fact": true
+          }
+        ],
+        "truncation": {
+          "cut": "none"
+        },
+        "empty": {
+          "kind": "node-absent"
+        },
+        "notes": [
+          "one row per cost element, totals over the whole period range (period is always 0, not a month); sorted by cost element",
+          "amounts carry no currency in the rows and the answer does not name it: say \"in the controlling area currency\" without naming one; never summed across cost centers of different controlling areas",
+          "actual = value type 04, version 000; plan = value type 01 of the requested version",
+          "no rows with ok = true: no actual or plan postings of this cost center in the range; say \"no totals found\", never \"no cost\" and never \"budget not used\"",
+          "an error (edge = not checked) answers for: missing kokrs / kostl, fiscal year or period range, an unknown plan version, no authorization for the cost center, a cost center not found"
+        ]
+      }
     },
     {
       "id": "CO.PLAN.READ_PRIMARY",

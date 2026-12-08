@@ -11,6 +11,7 @@ Related: [`intent-router.md`](intent-router.md) splits `knowledge` / `lookup` / 
 - RUN directly (Skill tool, reuse the user's sentence):
   - how / why / configuration / process / design question → ask-consultant
   - data of specific documents or a change to them (open POs, post GI, release, block, reverse …) → assist (it confirms before any write)
+  - what a short / late / blocked material or a supplier stop affects (parent products, open orders, stock) → assist, impact playbook (read-only; not a how / why question)
   - dump / short dump / error / "why does it fail" for a run in the system → analyze-symptom (aborted jobs / IDocs in error of a period: ops-health-check lists them)
   - daily check / system health / "what broke since yesterday" / failed jobs, update errors, IDoc errors / weekly, monthly or hypercare operations report (two dates allowed) → ops-health-check
   - can these transport requests go to QA / PRD, open tasks, import order, tonight's import list, will they merge cleanly into the target (CTS check; asks for the target's SM59 destination) → transport-readiness
@@ -52,7 +53,7 @@ Missing target (no program, package or module in the sentence) → ask for it in
 
 1. A slash command or an explicit skill name in the sentence → that skill, no routing.
 2. An object name (Z/Y program, class, FM, table, SmartForm, package) + a deliverable verb (spec, manual, review, compare, preview, map) → the matching Propose row.
-3. A document number or a business-data verb → `assist`; a how / why / setting question → `ask-consultant` ([`intent-router.md`](intent-router.md) § 2).
+3. A document number or a business-data verb → `assist`; a material short / late / blocked and "what is affected" → `assist` (impact playbook, [`intent-router.md`](intent-router.md) § 2); a how / why / setting question → `ask-consultant` ([`intent-router.md`](intent-router.md) § 2).
 4. An error text, dump name (e.g. `CONVT_NO_NUMBER`), ST22, "fails", "에러", "덤프" with a program or user → `analyze-symptom`.
 5. Nothing matches → answer normally; do not force a skill.
 

@@ -9,6 +9,7 @@ Shared by `/sc4sap:assist` and `/sc4sap:ask-consultant` (and the web front end, 
 | `knowledge` | how / why / where to configure, process advice, design choice | `ask-consultant` | "How is the GR/IR account determined?", "왜 출하 블록이 걸려?" in general, "Which BAdI for PO checks?" |
 | `lookup` | data of specific documents or master records in the connected system | `assist` | "Open POs due today", "미결 PO 알려줘", "Status of order 1000012" |
 | `action` | change a specific document / record in the connected system | `assist` | "Set delivery complete on PO 4500…", "출고 전기해줘", "청구 보류 해제" |
+| `impact` | what a short / late / blocked material or a supplier stop touches: parent products, open orders, stock | `assist` (impact playbook) | "If material X is short, what is affected?", "X 부족하면 어디가 막혀?", "어느 제품에 쓰이나" |
 
 Mixed sentences: "Why is PO 4500… blocked and release it" = `lookup` + `knowledge` + `action` → `assist` runs the lookup and the PRECHECK; the explanation comes from the module consultant (§4); the action follows only after the user confirms.
 
@@ -17,8 +18,9 @@ Mixed sentences: "Why is PO 4500… blocked and release it" = `lookup` + `knowle
 1. **Document or record reference** — a number that looks like a document (PO, sales order, delivery, billing, FI document, production / internal order, cost center, shipment, handling unit, transfer order / requirement) together with a verb → `lookup` or `action`.
 2. **Catalog match** — run `node scripts/assist/catalog.mjs match "<sentence>"`. Any candidate → `lookup` (kind `query`) or `action` (kind `write`). `ambiguities` → the action is not chosen yet; ask the listed question.
 3. **Imperative verb on business data** — create / change / post / release / block / cancel / reverse, KO 처리해줘 / 바꿔줘 / 전기 / 해제 / 취소 → `action`.
-4. **Question words without a document** — how / why / what is / best practice / configure, KO 어떻게 / 왜 / 설정 / 방법 → `knowledge`.
-5. Still unclear → one question: "Do you want me to look at or change data in <system>, or explain how it works?"
+4. **Consequence of a shortage** — a material (or supplier) named together with short / late / blocked / stops / affected / used in, KO 부족 / 지연 / 막히 / 영향 / 어디에 쓰이 → `impact` (read-only chain of lookups, [`skills/assist/impact.md`](../skills/assist/impact.md)); not `knowledge`, even when phrased as "what happens if".
+5. **Question words without a document** — how / why / what is / best practice / configure, KO 어떻게 / 왜 / 설정 / 방법 → `knowledge`.
+6. Still unclear → one question: "Do you want me to look at or change data in <system>, or explain how it works?"
 
 ## 3. Module detection
 

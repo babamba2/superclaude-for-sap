@@ -271,6 +271,16 @@ CLASS zcl_mcp_biz_sd DEFINITION
                 iv_execute       TYPE abap_bool
       RETURNING VALUE(rs_result) TYPE zif_mcp_biz_action=>ty_result.
 
+    " ---- impact graph slice 1a (2026-12-03): open order items of a material (demand), result in rows
+    METHODS so_items_by_material
+      IMPORTING is_params        TYPE zif_mcp_biz_action=>ty_params
+      RETURNING VALUE(rs_result) TYPE zif_mcp_biz_action=>ty_result.
+
+    METHODS add_rows
+      IMPORTING is_data TYPE any
+                iv_row  TYPE i
+      CHANGING  ct_rows TYPE zif_mcp_biz_action=>ty_kvs.
+
     METHODS so_list_open
       IMPORTING is_params        TYPE zif_mcp_biz_action=>ty_params
       RETURNING VALUE(rs_result) TYPE zif_mcp_biz_action=>ty_result.
@@ -986,8 +996,10 @@ CLASS zcl_mcp_biz_sd IMPLEMENTATION.
 
   METHOD max_rows.
     rv_max = c_max_default.
-    IF iv_value IS NOT INITIAL AND iv_value CO '0123456789'.
+    IF iv_value IS NOT INITIAL AND strlen( iv_value ) <= 4 AND iv_value CO '0123456789'.
       rv_max = iv_value.
+    ELSEIF iv_value IS NOT INITIAL AND iv_value CO '0123456789'.
+      rv_max = c_max_limit.
     ENDIF.
     IF rv_max > c_max_limit.
       rv_max = c_max_limit.
@@ -1100,6 +1112,8 @@ CLASS zcl_mcp_biz_sd IMPLEMENTATION.
     APPEND ls_def TO rt_actions.
     ls_def-id = 'SD.SO.GET_DETAIL'. ls_def-kind = 'query'. ls_def-risk = 'none'.
     APPEND ls_def TO rt_actions.
+    ls_def-id = 'SD.SO.ITEMS_BY_MATERIAL'. ls_def-kind = 'query'. ls_def-risk = 'none'.
+    APPEND ls_def TO rt_actions.
     ls_def-id = 'SD.SO.CREATE'. ls_def-kind = 'write'. ls_def-risk = 'medium'.
     APPEND ls_def TO rt_actions.
     ls_def-id = 'SD.SO.CHANGE_QTY_DATE'. ls_def-kind = 'write'. ls_def-risk = 'medium'.
@@ -1129,6 +1143,8 @@ CLASS zcl_mcp_biz_sd IMPLEMENTATION.
         rs_result = so_list_open( is_params ).
       WHEN 'SD.SO.GET_DETAIL'.
         rs_result = so_get_detail( is_params ).
+      WHEN 'SD.SO.ITEMS_BY_MATERIAL'.
+        rs_result = so_items_by_material( is_params ).
       WHEN OTHERS.
         lv_text = |{ iv_action } is not a query action|.
         add_msg( EXPORTING iv_type = 'E' iv_text = lv_text
@@ -1230,6 +1246,9 @@ CLASS zcl_mcp_biz_sd IMPLEMENTATION.
           ls_vbtyp  LIKE LINE OF lr_vbtyp,
           lr_erdat  TYPE RANGE OF vbak-erdat,
           ls_erdat  LIKE LINE OF lr_erdat,
+          lr_kunnr  TYPE RANGE OF vbak-kunnr,
+          ls_kunnr  LIKE LINE OF lr_kunnr,
+          lv_kunnr  TYPE vbak-kunnr,
           lt_rows   TYPE ty_ords,
           ls_doc    TYPE zif_mcp_biz_action=>ty_sd_doc,
           lt_ok     TYPE STANDARD TABLE OF string WITH DEFAULT KEY,
@@ -1264,6 +1283,10 @@ CLASS zcl_mcp_biz_sd IMPLEMENTATION.
                  CHANGING  cs_result = rs_result ).
       ENDIF.
     ENDIF.
+    IF is_params-kunnr IS NOT INITIAL AND strlen( is_params-kunnr ) > 10.
+      add_msg( EXPORTING iv_type = 'E' iv_text = 'kunnr must be a customer number (up to 10 characters)'
+               CHANGING  cs_result = rs_result ).
+    ENDIF.
     finish( CHANGING cs_result = rs_result ).
     IF rs_result-failed = abap_true.
       RETURN.
@@ -1279,6 +1302,15 @@ CLASS zcl_mcp_biz_sd IMPLEMENTATION.
     IF is_params-vtweg IS NOT INITIAL.
       ls_vtweg-sign = 'I'. ls_vtweg-option = 'EQ'. ls_vtweg-low = to_upper( is_params-vtweg ).
       APPEND ls_vtweg TO lr_vtweg.
+    ENDIF.
+    IF is_params-kunnr IS NOT INITIAL.
+      " optional sold-to filter (customer number, padded like the master data)
+      lv_kunnr = to_upper( is_params-kunnr ).
+      CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+        EXPORTING input  = lv_kunnr
+        IMPORTING output = lv_kunnr.
+      ls_kunnr-sign = 'I'. ls_kunnr-option = 'EQ'. ls_kunnr-low = lv_kunnr.
+      APPEND ls_kunnr TO lr_kunnr.
     ENDIF.
     IF lv_date IS NOT INITIAL.
       ls_erdat-sign = 'I'. ls_erdat-option = 'GE'. ls_erdat-low = lv_date.
@@ -1334,6 +1366,7 @@ CLASS zcl_mcp_biz_sd IMPLEMENTATION.
         AND k~auart IN lr_auart
         AND k~vbtyp IN lr_vbtyp
         AND k~erdat IN lr_erdat
+        AND k~kunnr IN lr_kunnr
         AND (lt_where)
       ORDER BY k~erdat DESCENDING k~vbeln DESCENDING.
 
@@ -1375,6 +1408,245 @@ CLASS zcl_mcp_biz_sd IMPLEMENTATION.
     lv_lines = lines( rs_result-sd_docs ).
     lv_text = |{ lv_lines } open sales documents|.
     rs_result-summary = lv_text.
+  ENDMETHOD.
+
+
+  METHOD so_items_by_material.
+    " Open sales order items (and their schedule lines) that need a material in a plant: a demand that exists.
+    " ECC finds the items by the sales index VAPMA, S/4HANA by VBAP-MATNR. Item status through the family split.
+    " Confirmed and unconfirmed quantity are kept apart; delivered quantity is item level (flow J / T).
+    TYPES: BEGIN OF ty_c,
+             vbeln TYPE vbap-vbeln,
+             posnr TYPE vbap-posnr,
+             audat TYPE vbak-audat,
+           END OF ty_c,
+           BEGIN OF ty_h,
+             vbeln TYPE vbak-vbeln,
+             vbtyp TYPE vbak-vbtyp,
+             vkorg TYPE vbak-vkorg,
+             vtweg TYPE vbak-vtweg,
+             spart TYPE vbak-spart,
+             auart TYPE vbak-auart,
+             lifsk TYPE vbak-lifsk,
+             cmgst TYPE vbuk-cmgst,
+             found TYPE abap_bool,
+             ok    TYPE abap_bool,
+           END OF ty_h,
+           BEGIN OF ty_r,
+             matnr     TYPE vbap-matnr,
+             vbeln     TYPE vbap-vbeln,
+             posnr     TYPE vbap-posnr,
+             etenr     TYPE vbep-etenr,
+             werks     TYPE vbap-werks,
+             vkorg     TYPE vbak-vkorg,
+             vtweg     TYPE vbak-vtweg,
+             spart     TYPE vbak-spart,
+             auart     TYPE vbak-auart,
+             vbtyp     TYPE vbak-vbtyp,
+             wmeng     TYPE vbep-wmeng,
+             bmeng     TYPE vbep-bmeng,
+             vrkme     TYPE vbep-vrkme,
+             edatu     TYPE vbep-edatu,
+             mbdat     TYPE vbep-mbdat,
+             lifsp     TYPE vbep-lifsp,
+             lifsk     TYPE vbak-lifsk,
+             cmgst     TYPE vbuk-cmgst,
+             delivered TYPE vbap-kwmeng,
+             item_open TYPE vbap-kwmeng,
+             lfsta     TYPE vbup-lfsta,
+             gbsta     TYPE vbup-gbsta,
+           END OF ty_r.
+    DATA: lv_matnr TYPE vbap-matnr,
+          lv_mat   TYPE mara-matnr,
+          lv_werks TYPE vbap-werks,
+          lv_tab   TYPE string,
+          lv_cond  TYPE string,
+          lt_where TYPE STANDARD TABLE OF string,
+          lv_before TYPE i,
+          lv_max   TYPE i,
+          lr_vkorg TYPE RANGE OF vbak-vkorg,
+          ls_vkorg LIKE LINE OF lr_vkorg,
+          lt_c     TYPE STANDARD TABLE OF ty_c,
+          ls_c     TYPE ty_c,
+          lt_h     TYPE SORTED TABLE OF ty_h WITH UNIQUE KEY vbeln,
+          ls_h     TYPE ty_h,
+          ls_vbuk  TYPE vbuk,
+          ls_vbup  TYPE vbup,
+          lv_found TYPE abap_bool,
+          ls_it    TYPE vbap,
+          lt_sc    TYPE STANDARD TABLE OF vbep,
+          ls_sc    TYPE vbep,
+          lt_r     TYPE STANDARD TABLE OF ty_r,
+          ls_r     TYPE ty_r,
+          lv_base  TYPE vbfa-rfmng,
+          lv_dlv   TYPE vbap-kwmeng,
+          lv_items TYPE i,
+          lv_row   TYPE i,
+          lv_text  TYPE string.
+
+    IF is_params-matnr IS INITIAL OR is_params-werks IS INITIAL.
+      add_msg( EXPORTING iv_type = 'E' iv_text = 'matnr and werks are required (material, plant)'
+               CHANGING  cs_result = rs_result ).
+      RETURN.
+    ENDIF.
+    lv_matnr = to_matnr( is_params-matnr ).
+    lv_werks = to_upper( is_params-werks ).
+    lv_max   = max_rows( is_params-max_rows ).
+    IF is_params-vkorg IS NOT INITIAL.
+      ls_vkorg-sign = 'I'. ls_vkorg-option = 'EQ'. ls_vkorg-low = to_upper( is_params-vkorg ).
+      APPEND ls_vkorg TO lr_vkorg.
+    ENDIF.
+
+    SELECT SINGLE matnr FROM mara INTO lv_mat WHERE matnr = lv_matnr.
+    IF sy-subrc <> 0.
+      lv_text = |Material { is_params-matnr } does not exist|.
+      add_msg( EXPORTING iv_type = 'E' iv_text = lv_text CHANGING cs_result = rs_result ).
+      RETURN.
+    ENDIF.
+
+    " The 5000-row cap keeps the newest, open items: S/4 reads VBAP (GBSTA exists on S/4 only, so the
+    " condition is dynamic); ECC reads the sales index (VAPMA by name: it is not referenced statically).
+    IF zcl_mcp_biz_sys=>get( )->family( ) = zif_mcp_biz_sys=>c_family_s4.
+      lv_cond = `GBSTA <> 'C'`.
+      APPEND lv_cond TO lt_where.
+      SELECT vbeln posnr FROM vbap INTO CORRESPONDING FIELDS OF TABLE lt_c UP TO 5000 ROWS
+        WHERE matnr = lv_matnr AND werks = lv_werks AND abgru = space AND (lt_where)
+        ORDER BY vbeln DESCENDING posnr DESCENDING.
+    ELSE.
+      lv_tab = `VAPMA`.
+      SELECT vbeln posnr audat FROM (lv_tab) INTO CORRESPONDING FIELDS OF TABLE lt_c UP TO 5000 ROWS
+        WHERE matnr = lv_matnr AND werks = lv_werks AND trvog = '0' AND vkorg IN lr_vkorg
+        ORDER BY audat DESCENDING vbeln DESCENDING posnr DESCENDING.
+    ENDIF.
+    IF lines( lt_c ) >= 5000.
+      rs_result-truncated = abap_true.
+    ENDIF.
+    SORT lt_c BY vbeln posnr.
+    DELETE ADJACENT DUPLICATES FROM lt_c COMPARING vbeln posnr.
+
+    LOOP AT lt_c INTO ls_c.
+      READ TABLE lt_h INTO ls_h WITH TABLE KEY vbeln = ls_c-vbeln.
+      IF sy-subrc <> 0.
+        CLEAR ls_h.
+        ls_h-vbeln = ls_c-vbeln.
+        SELECT SINGLE vbtyp vkorg vtweg spart auart lifsk FROM vbak
+          INTO (ls_h-vbtyp, ls_h-vkorg, ls_h-vtweg, ls_h-spart, ls_h-auart, ls_h-lifsk)
+          WHERE vbeln = ls_c-vbeln.
+        IF sy-subrc = 0.
+          ls_h-found = abap_true.
+          zcl_mcp_biz_sys=>get( )->sd_read_vbuk( EXPORTING iv_vbeln = ls_c-vbeln iv_table = `VBAK`
+                                                 IMPORTING es_vbuk = ls_vbuk ev_found = lv_found ).
+          ls_h-cmgst = ls_vbuk-cmgst.
+          ls_h-ok = auth_so( iv_vkorg = ls_h-vkorg iv_vtweg = ls_h-vtweg iv_spart = ls_h-spart
+                             iv_auart = ls_h-auart iv_actvt = '03' ).
+        ENDIF.
+        INSERT ls_h INTO TABLE lt_h.
+      ENDIF.
+      " Standard orders and free-of-charge orders are demand; the header must be there and in the sales org asked for.
+      IF ls_h-found = abap_false OR ( ls_h-vbtyp <> 'C' AND ls_h-vbtyp <> 'I' ).
+        CONTINUE.
+      ENDIF.
+      IF is_params-vkorg IS NOT INITIAL AND ls_h-vkorg <> to_upper( is_params-vkorg ).
+        CONTINUE.
+      ENDIF.
+      SELECT SINGLE * FROM vbap INTO ls_it WHERE vbeln = ls_c-vbeln AND posnr = ls_c-posnr.
+      IF sy-subrc <> 0 OR ls_it-matnr <> lv_matnr OR ls_it-werks <> lv_werks OR ls_it-abgru IS NOT INITIAL.
+        CONTINUE.
+      ENDIF.
+      zcl_mcp_biz_sys=>get( )->sd_read_vbup( EXPORTING iv_vbeln = ls_c-vbeln iv_posnr = ls_c-posnr iv_table = `VBAP`
+                                             IMPORTING es_vbup = ls_vbup ev_found = lv_found ).
+      " Open for delivery: not delivered completely (A / B), item not complete.
+      IF lv_found = abap_false OR ( ls_vbup-lfsta <> 'A' AND ls_vbup-lfsta <> 'B' ) OR ls_vbup-gbsta = 'C'.
+        CONTINUE.
+      ENDIF.
+      IF ls_h-ok = abap_false.
+        rs_result-hidden_no_auth = rs_result-hidden_no_auth + 1.
+        CONTINUE.
+      ENDIF.
+      lv_before = lines( lt_r ).
+
+      SELECT SUM( rfmng ) FROM vbfa INTO lv_base
+        WHERE vbelv = ls_c-vbeln AND posnv = ls_c-posnr AND ( vbtyp_n = 'J' OR vbtyp_n = 'T' ).
+      lv_dlv = lv_base.
+      IF ls_it-umvkz > 0 AND ls_it-umvkn > 0 AND ls_it-vrkme <> ls_it-meins.
+        lv_dlv = lv_dlv * ls_it-umvkn / ls_it-umvkz.
+      ENDIF.
+
+      SELECT * FROM vbep INTO TABLE lt_sc WHERE vbeln = ls_c-vbeln AND posnr = ls_c-posnr.
+      SORT lt_sc BY etenr.
+      LOOP AT lt_sc INTO ls_sc.
+        IF ls_sc-wmeng <= 0 AND ls_sc-bmeng <= 0.
+          CONTINUE.
+        ENDIF.
+        CLEAR ls_r.
+        ls_r-matnr     = lv_matnr.
+        ls_r-vbeln     = ls_c-vbeln.
+        ls_r-posnr     = ls_c-posnr.
+        ls_r-etenr     = ls_sc-etenr.
+        ls_r-werks     = lv_werks.
+        ls_r-vkorg     = ls_h-vkorg.
+        ls_r-vtweg     = ls_h-vtweg.
+        ls_r-spart     = ls_h-spart.
+        ls_r-auart     = ls_h-auart.
+        ls_r-vbtyp     = ls_h-vbtyp.
+        ls_r-wmeng     = ls_sc-wmeng.
+        ls_r-bmeng     = ls_sc-bmeng.
+        ls_r-vrkme     = ls_sc-vrkme.
+        ls_r-edatu     = ls_sc-edatu.
+        ls_r-mbdat     = ls_sc-mbdat.
+        ls_r-lifsp     = ls_sc-lifsp.
+        ls_r-lifsk     = ls_h-lifsk.
+        ls_r-cmgst     = ls_h-cmgst.
+        ls_r-delivered = lv_dlv.
+        ls_r-item_open = ls_it-kwmeng - lv_dlv.
+        IF ls_r-item_open < 0.
+          ls_r-item_open = 0.
+        ENDIF.
+        ls_r-lfsta     = ls_vbup-lfsta.
+        ls_r-gbsta     = ls_vbup-gbsta.
+        APPEND ls_r TO lt_r.
+      ENDLOOP.
+      IF lines( lt_r ) > lv_before.
+        lv_items = lv_items + 1.
+      ENDIF.
+      IF lv_items > lv_max.
+        rs_result-truncated = abap_true.
+        EXIT.
+      ENDIF.
+    ENDLOOP.
+    IF lv_items > lv_max.
+      DELETE lt_r WHERE vbeln = ls_c-vbeln AND posnr = ls_c-posnr.
+    ENDIF.
+
+    LOOP AT lt_r INTO ls_r.
+      lv_row = lv_row + 1.
+      add_rows( EXPORTING is_data = ls_r iv_row = lv_row CHANGING ct_rows = rs_result-rows ).
+    ENDLOOP.
+    lv_row = lines( lt_r ).
+    lv_text = |Material { is_params-matnr }, plant { lv_werks }: { lv_row } open schedule lines of standard sales order items. |
+           && |Confirmed (bmeng) and unconfirmed (wmeng minus bmeng) are kept apart; delivered quantity is per item|.
+    rs_result-summary = lv_text.
+  ENDMETHOD.
+
+
+  METHOD add_rows.
+    " One name / value pair per filled elementary column of a record (generic query result).
+    DATA: lo_desc TYPE REF TO cl_abap_structdescr,
+          ls_kv   TYPE zif_mcp_biz_action=>ty_kv.
+    FIELD-SYMBOLS: <ls_c> TYPE abap_compdescr,
+                   <lv_f> TYPE any.
+
+    lo_desc ?= cl_abap_typedescr=>describe_by_data( is_data ).
+    LOOP AT lo_desc->components ASSIGNING <ls_c>.
+      ASSIGN COMPONENT <ls_c>-name OF STRUCTURE is_data TO <lv_f>.
+      IF sy-subrc = 0 AND <lv_f> IS NOT INITIAL.
+        ls_kv-row   = iv_row.
+        ls_kv-name  = <ls_c>-name.
+        ls_kv-value = <lv_f>.
+        CONDENSE ls_kv-value.
+        APPEND ls_kv TO ct_rows.
+      ENDIF.
+    ENDLOOP.
   ENDMETHOD.
 
 

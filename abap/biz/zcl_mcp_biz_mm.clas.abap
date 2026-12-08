@@ -2307,6 +2307,7 @@ CLASS zcl_mcp_biz_mm IMPLEMENTATION.
              einme TYPE mard-einme,
              retme TYPE mard-retme,
              meins TYPE mara-meins,
+             matnr TYPE mara-matnr,
            END OF ty_s.
     DATA: lv_matnr TYPE mara-matnr,
           lv_werks TYPE mard-werks,
@@ -2347,6 +2348,7 @@ CLASS zcl_mcp_biz_mm IMPLEMENTATION.
         WHERE matnr = lv_matnr AND werks = lv_werks AND lgort = lv_lgort AND lvorm = space.
     ENDIF.
     LOOP AT lt_s INTO ls_s.
+      ls_s-matnr = lv_matnr.
       ls_s-meins = lv_meins.
       lv_row = lv_row + 1.
       add_rows( EXPORTING is_data = ls_s iv_row = lv_row CHANGING ct_rows = rs_result-rows ).

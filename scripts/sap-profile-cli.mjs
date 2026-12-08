@@ -11,6 +11,10 @@
  *     payload field `passwordPrompt: true` — the CLI opens a masked dialog
  *     window (scripts/lib/password-prompt.mjs) so the secret never enters the
  *     chat. Legacy: stdin payload field `password`.
+ *   - Password store (lib/password-store.mjs): Windows Credential Manager on
+ *     Windows, macOS Keychain on macOS — never plaintext there; a failed store
+ *     write exits 5 with nothing written. Other platforms fall back to
+ *     plaintext in sap.env with a warning. Success JSON reports `passwordStore`.
  *   - Exit codes: 0 ok, 1 usage, 2 validation, 3 not-found, 4 conflict,
  *     5 keychain, 9 unknown.
  *
@@ -63,21 +67,19 @@ import {
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { promptPassword } from './lib/password-prompt.mjs';
+import {
+  PasswordStoreError,
+  keychainDelete,
+  keychainWrite,
+  storeFailureHint,
+  storeSapPassword,
+} from './lib/password-store.mjs';
 
 // Polyfill `require` for ESM so CJS modules load without breaking pure-ESM
-// execution paths. Used by non-keyring imports; keyring uses a dedicated
-// require anchored at runtime-deps/keyring/ — see loadKeyring below.
+// execution paths. Used by non-keyring imports; the keyring uses a dedicated
+// require anchored at runtime-deps/keyring/ — see lib/password-store.mjs.
 globalThis.require ||= createRequire(import.meta.url);
-
-// @napi-rs/keyring lives in runtime-deps/keyring/ (committed to the repo so
-// git-clone installs work without npm install). Anchor createRequire there so
-// Node resolves `@napi-rs/keyring` from runtime-deps/keyring/node_modules/
-// rather than the plugin-root node_modules/ (which is empty for end users).
-const KEYRING_REQUIRE = createRequire(
-  join(dirname(fileURLToPath(import.meta.url)), '..', 'runtime-deps', 'keyring', 'package.json'),
-);
 
 const KEYCHAIN_SERVICE_DEFAULT = 'sc4sap';
 
@@ -161,28 +163,16 @@ function normalizeSystemType(v) {
   return 'onprem';
 }
 
-function loadKeyring() {
+// Store a SAP password in the OS store. Windows / macOS: a failed write exits 5
+// before the caller writes any file (no plaintext there); other platforms fall
+// back to plaintext with a warning (lib/password-store.mjs).
+function savePassword(command, service, account, password) {
   try {
-    return KEYRING_REQUIRE('@napi-rs/keyring').Entry;
-  } catch {
-    return null;
+    return storeSapPassword({ service, account, password, command });
+  } catch (e) {
+    if (e instanceof PasswordStoreError) die(5, e.message);
+    throw e;
   }
-}
-class KeychainUnavailableError extends Error {
-  constructor() {
-    super('@napi-rs/keyring not available on this platform.');
-    this.code = 'ERR_KEYCHAIN_UNAVAILABLE';
-  }
-}
-function keychainWrite(service, account, password) {
-  const Entry = loadKeyring();
-  if (!Entry) throw new KeychainUnavailableError();
-  new Entry(service, account).setPassword(password);
-}
-function keychainDelete(service, account) {
-  const Entry = loadKeyring();
-  if (!Entry) throw new KeychainUnavailableError();
-  return new Entry(service, account).deletePassword();
 }
 
 async function readStdinJson() {
@@ -357,20 +347,11 @@ async function cmdAdd() {
   if (!password && payload.passwordPrompt) {
     password = askPassword(alias, username);
   }
+  // Stored before the profile folder exists: a refused write (Windows / macOS) leaves nothing behind.
   let passwordRef = '';
+  let passwordStore = 'none';
   if (password) {
-    const account = `${alias}/${username}`;
-    try {
-      keychainWrite(service, account, String(password));
-      passwordRef = `keychain:${service}/${account}`;
-    } catch (e) {
-      // Parity with cmdMigrate: fall back to plaintext when OS keychain is unavailable
-      // (matches wizard-step-04-profile-creation.md §4.6 documented behavior).
-      process.stderr.write(
-        `[add] WARNING: keychain unavailable (${e.message}); storing password as plaintext in new profile.\n`,
-      );
-      passwordRef = String(password);
-    }
+    ({ ref: passwordRef, store: passwordStore } = savePassword('add', service, `${alias}/${username}`, String(password)));
   }
 
   const env = {
@@ -406,7 +387,15 @@ async function cmdAdd() {
     createdAt: new Date().toISOString(),
   };
   writeFileSync(join(targetDir, 'config.json'), `${JSON.stringify(configJson, null, 2)}\n`);
-  jsonOut({ ok: true, alias, tier, connection, readonly: tier !== 'DEV', passwordStored: passwordStoredKind(passwordRef) });
+  jsonOut({
+    ok: true,
+    alias,
+    tier,
+    connection,
+    readonly: tier !== 'DEV',
+    passwordStored: passwordStoredKind(passwordRef),
+    passwordStore,
+  });
 }
 
 async function cmdSetConnection(cwd, value, aliasArg) {
@@ -465,18 +454,10 @@ async function cmdSetPassword(alias) {
   const password = askPassword(alias, username);
   const service = KEYCHAIN_SERVICE_DEFAULT;
   const account = `${alias}/${username}`;
-  let passwordRef;
-  try {
-    keychainWrite(service, account, password);
-    passwordRef = `keychain:${service}/${account}`;
-  } catch (e) {
-    process.stderr.write(
-      `[set-password] WARNING: keychain unavailable (${e.message}); storing password as plaintext in profile env.\n`,
-    );
-    passwordRef = password;
-  }
+  // A refused write (Windows / macOS) exits here, sap.env unchanged.
+  const { ref: passwordRef, store: passwordStore } = savePassword('set-password', service, account, password);
   writeFileSync(envPath, formatDotenv({ ...env, SAP_PASSWORD: passwordRef }));
-  jsonOut({ ok: true, alias, passwordStored: passwordStoredKind(passwordRef) });
+  jsonOut({ ok: true, alias, passwordStored: passwordStoredKind(passwordRef), passwordStore });
 }
 
 // L3 PreToolUse hook profile only — `MCP_BLOCKLIST_PROFILE` in sap.env (L4,
@@ -551,20 +532,16 @@ async function cmdMigrate(cwd) {
   const legacyEnv = parseDotenv(readFileSync(f.env, 'utf8'));
   const username = legacyEnv.SAP_USERNAME || '';
   const password = legacyEnv.SAP_PASSWORD || '';
+  // Stored before anything moves: a refused write (Windows / macOS) keeps the legacy file untouched.
   let passwordRef = '';
+  let passwordStore = 'none';
   if (password) {
-    const service = KEYCHAIN_SERVICE_DEFAULT;
-    const account = `${alias}/${username}`;
-    try {
-      keychainWrite(service, account, password);
-      passwordRef = `keychain:${service}/${account}`;
-    } catch (e) {
-      // Fall back to plaintext if keychain is unavailable; warn via stderr.
-      process.stderr.write(
-        `[migrate] WARNING: keychain unavailable (${e.message}); storing password as plaintext in new profile.\n`,
-      );
-      passwordRef = password;
-    }
+    ({ ref: passwordRef, store: passwordStore } = savePassword(
+      'migrate',
+      KEYCHAIN_SERVICE_DEFAULT,
+      `${alias}/${username}`,
+      password,
+    ));
   }
 
   const newEnv = { ...legacyEnv, SAP_PASSWORD: passwordRef, SAP_TIER: tier };
@@ -587,7 +564,8 @@ async function cmdMigrate(cwd) {
     tier,
     profileDir: targetDir,
     archived: `${f.env}.legacy`,
-    passwordStored: passwordRef.startsWith('keychain:') ? 'keychain' : (passwordRef ? 'plaintext-fallback' : 'none'),
+    passwordStored: passwordStoredKind(passwordRef),
+    passwordStore,
   });
 }
 
@@ -698,7 +676,8 @@ async function cmdKeychainSet() {
   try {
     keychainWrite(service, account, String(password));
   } catch (e) {
-    die(5, `keychain-set failed: ${e.message}`);
+    const hint = storeFailureHint();
+    die(5, `keychain-set failed: ${e.message}${hint ? ` — ${hint}` : ''}`);
   }
   jsonOut({ ok: true });
 }

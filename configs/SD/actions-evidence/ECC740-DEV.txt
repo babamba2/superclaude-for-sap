@@ -72,3 +72,8 @@ H SD.DLV.REVERSE_GI: preview static (I_SIMULATE of WS_REVERSE_GOODS_ISSUE cannot
 H SD.BIL.CREATE / CANCEL: TESTRUN runs the invoice-build exits; execute not reached on this system because a customer billing check refuses every billing date for the test user
 H Amounts: the BAPI interface returns amounts in the internal 2-decimal scale; the handler converts with CURRENCY_AMOUNT_SAP_TO_BAPI (KRW 1,500 is held as 15.00)
 H Limits on this system: goods issue and reversal execute are closed by the MM period of the company code and a customer closing rule; no goods issue and no billing document were posted
+# 2026-12-03 impact graph slice 1a, ECC 7.40 DEV (client 300, QUERY only)
+P SD.SO.ITEMS_BY_MATERIAL ABAP Unit ltcl_slice1a 2/2 (params needed, missing material)
+N SD.SO.ITEMS_BY_MATERIAL answered ok:true with rows absent for the tested material (no open sales demand): NOT enough for verified_on on ECC; a seeded sales order is part of the step 6 live test
+# 2026-12-03 impact graph orders domain, ECC 7.40 DEV (client 300, QUERY only)
+P SD.SO.LIST_OPEN kunnr filter (new optional param): short and zero-padded customer number return the same 5 orders, different from the unfiltered newest 3; kunnr of 11 characters refused with E; unknown customer answered 0 open sales documents (ok:true, no sd_docs); handler level for the kunnr param

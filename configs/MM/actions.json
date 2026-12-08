@@ -67,7 +67,8 @@
           "name": "max_rows",
           "type": "integer",
           "required": false,
-          "default": 200
+          "default": 200,
+          "technical": true
         }
       ],
       "clarify": [
@@ -170,8 +171,90 @@
           "date": "2026-11-10",
           "level": "scenario",
           "evidence": "configs/MM/actions-evidence/S4816-DEV-scenarios.txt"
+        },
+        {
+          "alias": "ECC740-DEV",
+          "family": "ECC",
+          "release": "740",
+          "date": "2026-12-03",
+          "level": "handler",
+          "evidence": "configs/MM/actions-evidence/ECC740-DEV.txt"
         }
-      ]
+      ],
+      "result": {
+        "node": "open_items",
+        "shape": "table",
+        "fields": [
+          {
+            "name": "ebeln"
+          },
+          {
+            "name": "ebelp",
+            "type": "integer"
+          },
+          {
+            "name": "etenr",
+            "type": "integer"
+          },
+          {
+            "name": "lifnr"
+          },
+          {
+            "name": "ekgrp"
+          },
+          {
+            "name": "frgrl"
+          },
+          {
+            "name": "matnr",
+            "entity": "MaterialPlant.matnr"
+          },
+          {
+            "name": "txz01",
+            "personal": true
+          },
+          {
+            "name": "werks",
+            "entity": "MaterialPlant.werks"
+          },
+          {
+            "name": "lgort"
+          },
+          {
+            "name": "eindt",
+            "type": "date"
+          },
+          {
+            "name": "menge",
+            "type": "decimal"
+          },
+          {
+            "name": "wemng",
+            "type": "decimal"
+          },
+          {
+            "name": "open_qty",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "meins"
+          }
+        ],
+        "truncation": {
+          "cut": "flag",
+          "flag": "truncated",
+          "hiddenNoAuth": "hidden_no_auth"
+        },
+        "empty": {
+          "kind": "node-absent"
+        },
+        "notes": [
+          "oldest delivery date first; the flag is set before the purchasing-group authorization delete (reliable)",
+          "a service item has no matnr (key absent): the engine drops and counts such rows, it never invents a material",
+          "txz01 is SAP text: never emitted, shown only as data"
+        ]
+      }
     },
     {
       "id": "MM.PO.GET_DETAIL",
@@ -1578,7 +1661,45 @@
           "level": "scenario",
           "evidence": "configs/MM/actions-evidence/S4816-DEV-scenarios.txt"
         }
-      ]
+      ],
+      "result": {
+        "node": "rows",
+        "shape": "kv",
+        "fields": [
+          {
+            "name": "LEVEL",
+            "fact": true
+          },
+          {
+            "name": "SPERR",
+            "fact": true
+          },
+          {
+            "name": "SPERM",
+            "fact": true
+          },
+          {
+            "name": "LOEVM",
+            "fact": true
+          },
+          {
+            "name": "ZAHLS",
+            "fact": true
+          }
+        ],
+        "truncation": {
+          "cut": "none",
+          "hiddenNoAuth": "hidden_no_auth"
+        },
+        "empty": {
+          "kind": "error"
+        },
+        "notes": [
+          "row group 1 is the general level (always present for an existing vendor); then one group per company code (F_LFA1_BUK checked, others counted in hidden_no_auth) and per purchasing organization",
+          "a flag absent from a group = blank = not set; an unknown vendor answers ok:false (not checked)",
+          "no name, address or bank data"
+        ]
+      }
     },
     {
       "kind": "query",
@@ -1744,8 +1865,84 @@
           "date": "2026-11-10",
           "level": "scenario",
           "evidence": "configs/MM/actions-evidence/S4816-DEV-scenarios.txt"
+        },
+        {
+          "alias": "ECC740-DEV",
+          "family": "ECC",
+          "release": "740",
+          "date": "2026-12-03",
+          "level": "handler",
+          "evidence": "configs/MM/actions-evidence/ECC740-DEV.txt"
+        },
+        {
+          "alias": "S4816-DEV",
+          "family": "S4",
+          "release": "816",
+          "date": "2026-12-03",
+          "level": "handler",
+          "evidence": "configs/MM/actions-evidence/S4816-DEV.txt"
         }
-      ]
+      ],
+      "result": {
+        "node": "rows",
+        "shape": "kv",
+        "fields": [
+          {
+            "name": "MATNR",
+            "entity": "MaterialPlant.matnr"
+          },
+          {
+            "name": "WERKS",
+            "entity": "MaterialPlant.werks"
+          },
+          {
+            "name": "LGORT"
+          },
+          {
+            "name": "LABST",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "INSME",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "SPEME",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "UMLME",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "EINME",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "RETME",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "MEINS"
+          }
+        ],
+        "truncation": {
+          "cut": "none"
+        },
+        "empty": {
+          "kind": "node-absent"
+        },
+        "notes": [
+          "one row group per storage location; a quantity field absent from a group = 0",
+          "ok:true with rows absent = no storage-location data (includes a material not extended to the plant, answered with a W message)"
+        ]
+      }
     },
     {
       "kind": "query",
@@ -1780,7 +1977,8 @@
           "name": "max_rows",
           "type": "integer",
           "required": false,
-          "default": 200
+          "default": 200,
+          "technical": true
         }
       ],
       "rules": [
@@ -1835,7 +2033,55 @@
           "level": "scenario",
           "evidence": "configs/MM/actions-evidence/S4816-DEV-scenarios.txt"
         }
-      ]
+      ],
+      "result": {
+        "node": "rows",
+        "shape": "kv",
+        "fields": [
+          {
+            "name": "BELNR",
+            "entity": "SupplierInvoice.belnr"
+          },
+          {
+            "name": "GJAHR",
+            "entity": "SupplierInvoice.gjahr"
+          },
+          {
+            "name": "BUKRS",
+            "entity": "SupplierInvoice.bukrs"
+          },
+          {
+            "name": "LIFNR"
+          },
+          {
+            "name": "BUDAT",
+            "type": "date"
+          },
+          {
+            "name": "RMWWR",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "WAERS"
+          },
+          {
+            "name": "ZLSPR"
+          }
+        ],
+        "truncation": {
+          "cut": "flag",
+          "flag": "truncated"
+        },
+        "empty": {
+          "kind": "node-absent"
+        },
+        "notes": [
+          "one company code per call (bukrs required, F_BKPF_BUK checked up front: no authorization = ok:false)",
+          "truncated is set when the row count reaches the cap, also when it is exactly the cap",
+          "amounts are in document currency; never summed across currencies"
+        ]
+      }
     }
   ]
 }

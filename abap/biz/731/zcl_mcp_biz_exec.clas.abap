@@ -567,6 +567,7 @@ CLASS zcl_mcp_biz_exec IMPLEMENTATION.
     rs_params-status            = zcl_mcp_json=>get_string( it_members = lt_members iv_name = 'status' ).
     rs_params-dispo             = zcl_mcp_json=>get_string( it_members = lt_members iv_name = 'dispo' ).
     rs_params-matnr             = zcl_mcp_json=>get_string( it_members = lt_members iv_name = 'matnr' ).
+    rs_params-stlan             = zcl_mcp_json=>get_string( it_members = lt_members iv_name = 'stlan' ).
     rs_params-fields            = zcl_mcp_json=>get_strings( it_members = lt_members iv_name = 'fields' ).
     rs_params-exists            = zcl_mcp_json=>get_strings( it_members = lt_members iv_name = 'exists' ).
     rs_params-bukrs               = zcl_mcp_json=>get_string( it_members = lt_members iv_name = 'bukrs' ).
@@ -793,10 +794,16 @@ CLASS zcl_mcp_biz_exec IMPLEMENTATION.
         lv_list = 'aufnr quantity lgort charg posting_date'.
       WHEN 'PP.BOM.READ'.
         lv_list = 'matnr werks stlan key_date'.
+      WHEN 'PP.BOM.WHERE_USED'.
+        lv_list = 'matnr werks stlan key_date max_rows'.
+      WHEN 'PP.REQ.BY_MATERIAL'.
+        lv_list = 'matnr werks max_rows'.
       WHEN 'SD.SO.LIST_OPEN'.
-        lv_list = 'vkorg status doc_category auart vtweg created_from max_rows'.
+        lv_list = 'vkorg status doc_category auart vtweg kunnr created_from max_rows'.
       WHEN 'SD.SO.GET_DETAIL'.
         lv_list = 'vbeln'.
+      WHEN 'SD.SO.ITEMS_BY_MATERIAL'.
+        lv_list = 'matnr werks vkorg max_rows'.
       WHEN 'SD.SO.CREATE'.
         lv_list = 'auart vkorg vtweg spart sold_to items cust_po req_date ship_to matnr quantity werks unit'.
       WHEN 'SD.SO.CHANGE_QTY_DATE'.

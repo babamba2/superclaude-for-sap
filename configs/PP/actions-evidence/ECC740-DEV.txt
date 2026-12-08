@@ -92,3 +92,8 @@ BAPI_GOODSMVT_CREATE: same FM as MM.GR.POST (configs/MM/actions-evidence/ECC740-
 
 # 2026-11-10 step 5 (YSC4SAP_TFIX_09, client 300, QUERY / PREVIEW TESTRUN only): 16/16 PASS
 PP.BOM.READ T5-BOM1 PASS (FX00449DP / 1120)
+# 2026-12-03 impact graph slice 1a, ECC 7.40 DEV (client 300, QUERY only; installed under one DEV transport, activation clean)
+P PP.BOM.WHERE_USED ABAP Unit ltcl_slice1a 4/4 (params needed, bad date, missing material, huge max_rows without dump); read-back: parents equal the parents PP.BOM.READ returns for the same material
+P PP.BOM.WHERE_USED authorization is C_STUE_BER only (what standard CS15 checks); an own C_STUE_WRK check refused plants the standard transaction allows and was removed; unauthorized BOMs counted in hidden_no_auth
+P PP.REQ.BY_MATERIAL ABAP Unit ltcl_slice1a 2/2 covers the refusal paths only (params needed, missing material); handler level rests on the live read-back of open reservations, newest first (row count not recorded here)
+N STPO-DUMPS does not exist on ECC 7.40 DEV: no phantom flag is returned by PP.BOM.WHERE_USED
