@@ -36,9 +36,10 @@ const LAUNCHER = resolve(VENDOR_DIR, 'dist', 'server', 'launcher.js');
 // versions and the LIMU REPT transport record of text pool writes (GetObjectVersions
 // / GetObjectVersionSource; screen transport for the LIMU DYNP dispatcher, OData
 // $batch for long calls, CreateProgram error text); then row counts on older
-// releases and of remote tables, and the view base tables under the blocklist.
+// releases and of remote tables, and the view base tables under the blocklist;
+// then UpdateTransport and the CreateTransport fallback through ZMCP_CTS_MANAGE.
 // On origin main.
-const DEFAULT_PINNED_SHA = '6d15bdb954a8ff99976b3333b76a8caaa264d976';
+const DEFAULT_PINNED_SHA = 'cc186ab0a4a54675ef4ce684ece44426d74c2733';
 // Env override for maintainers / CI testing an unreleased vendor commit. Must
 // be a 40-hex SHA; anything else is rejected so the override cannot be an
 // accidental branch name like "main".
