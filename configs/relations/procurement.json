@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 1,
+  "domain": "procurement",
+  "context": {
+    "po_date_basis": {
+      "applies": "business",
+      "options": [
+        "due_today",
+        "overdue_until_today",
+        "all_open"
+      ],
+      "question": {
+        "en": "Which open purchase order schedule lines count: due today, overdue until today, or all open?",
+        "ko": "어떤 미결 PO 납품일정을 볼까요: 오늘 납기, 오늘까지 지연, 전체 미결?"
+      },
+      "enum": true
+    },
+    "include_unreleased": {
+      "applies": "business",
+      "options": [
+        "true",
+        "false"
+      ],
+      "question": {
+        "en": "Include purchase orders that are not released yet (true or false)?",
+        "ko": "아직 릴리스되지 않은 PO도 포함할까요 (true / false)?"
+      },
+      "enum": true
+    },
+    "company_code": {
+      "applies": "business",
+      "question": {
+        "en": "Which company code? Name it (one call per company code).",
+        "ko": "어느 회사코드를 볼까요? 코드를 알려주세요."
+      }
+    }
+  },
+  "entities": {
+    "Vendor": {
+      "key": [
+        {
+          "name": "lifnr",
+          "canon": "as-is"
+        }
+      ],
+      "label": {
+        "en": "Vendor",
+        "ko": "공급업체"
+      }
+    },
+    "MaterialPlant": {
+      "key": [
+        {
+          "name": "matnr",
+          "canon": "upper"
+        },
+        {
+          "name": "werks",
+          "canon": "as-is"
+        }
+      ],
+      "label": {
+        "en": "Material in plant",
+        "ko": "플랜트 자재"
+      }
+    },
+    "SupplierInvoice": {
+      "key": [
+        {
+          "name": "bukrs",
+          "canon": "as-is"
+        },
+        {
+          "name": "belnr",
+          "canon": "as-is"
+        },
+        {
+          "name": "gjahr",
+          "canon": "as-is"
+        }
+      ],
+      "label": {
+        "en": "Posted supplier invoice",
+        "ko": "전기된 공급업체 송장"
+      }
+    }
+  },
+  "edges": [
+    {
+      "id": "PRC.VEN.STATUS",
+      "from": "Vendor",
+      "to": null,
+      "class": "fact",
+      "meaning": {
+        "en": "has these posting, purchasing and payment blocks",
+        "ko": "이런 전기/구매/지급 차단이 있어요"
+      },
+      "action": {
+        "ECC": "MM.VENDOR.GET_STATUS",
+        "S4": "MM.VENDOR.GET_STATUS"
+      },
+      "bind": {
+        "lifnr": "$from.lifnr"
+      },
+      "emit": {
+        "attrs": [
+          "LEVEL",
+          "SPERR",
+          "SPERM",
+          "LOEVM",
+          "ZAHLS"
+        ]
+      }
+    },
+    {
+      "id": "PRC.VEN.OPEN_PO_MAT",
+      "from": "Vendor",
+      "to": "MaterialPlant",
+      "class": "structural",
+      "meaning": {
+        "en": "has an open purchase order schedule line for",
+        "ko": "에 대한 미결 PO 납품일정이 있어요"
+      },
+      "action": {
+        "ECC": "MM.PO.LIST_OPEN",
+        "S4": "MM.PO.LIST_OPEN"
+      },
+      "bind": {
+        "lifnr": "$from.lifnr",
+        "date_basis": "$ctx.po_date_basis",
+        "include_unreleased": "$ctx.include_unreleased"
+      },
+      "emit": {
+        "key": {
+          "matnr": "matnr",
+          "werks": "werks"
+        },
+        "attrs": [
+          "ebeln",
+          "ebelp",
+          "etenr",
+          "eindt",
+          "open_qty",
+          "meins"
+        ]
+      },
+      "fanout": 10
+    },
+    {
+      "id": "PRC.VEN.BLOCKED_INV",
+      "from": "Vendor",
+      "to": "SupplierInvoice",
+      "class": "demand",
+      "meaning": {
+        "en": "has a posted invoice blocked for payment by invoice verification",
+        "ko": "송장검증으로 지급 차단된 전기 송장이 있어요"
+      },
+      "action": {
+        "ECC": "MM.IV.LIST_BLOCKED",
+        "S4": "MM.IV.LIST_BLOCKED"
+      },
+      "bind": {
+        "lifnr": "$from.lifnr",
+        "bukrs": "$ctx.company_code"
+      },
+      "emit": {
+        "key": {
+          "bukrs": "BUKRS",
+          "belnr": "BELNR",
+          "gjahr": "GJAHR"
+        },
+        "attrs": [
+          "BUDAT",
+          "RMWWR",
+          "WAERS"
+        ]
+      }
+    }
+  ]
+}

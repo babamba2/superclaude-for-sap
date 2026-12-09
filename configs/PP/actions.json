@@ -949,6 +949,323 @@
           "evidence": "configs/PP/actions-evidence/S4816-DEV-scenarios.txt"
         }
       ]
+    },
+    {
+      "kind": "query",
+      "risk": "none",
+      "id": "PP.BOM.WHERE_USED",
+      "object": "BillOfMaterial",
+      "title": "List the BOMs one level up that contain a material (where-used)",
+      "intents": {
+        "en": [
+          "where used",
+          "which bom contains material",
+          "parent materials of"
+        ],
+        "ko": [
+          "BOM 사용처",
+          "어느 BOM에 쓰이나",
+          "상위 자재 조회"
+        ]
+      },
+      "params": [
+        {
+          "name": "matnr",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "werks",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "stlan",
+          "type": "string",
+          "required": false,
+          "description": "BOM usage; empty = every usage"
+        },
+        {
+          "name": "key_date",
+          "type": "date",
+          "required": false,
+          "description": "validity date, today when empty"
+        },
+        {
+          "name": "max_rows",
+          "type": "string",
+          "required": false,
+          "technical": true
+        }
+      ],
+      "rules": [
+        "CS_WHERE_USED_MAT, one level, valid on key_date; no BOM found is an empty answer, not an error",
+        "a BOM item shows where the material can be used, not that it is produced"
+      ],
+      "impl": {
+        "ECC": {
+          "fm": "CS_WHERE_USED_MAT"
+        },
+        "S4": {
+          "fm": "CS_WHERE_USED_MAT"
+        }
+      },
+      "auth": [
+        {
+          "object": "C_STUE_BER",
+          "fields": {
+            "ACTVT": "03",
+            "STLTY": "<BOM category>",
+            "STLAN": "<BOM usage>"
+          },
+          "note": "checked inside the FM per found BOM; BOMs the user may not see are counted as hidden"
+        }
+      ],
+      "verified_on": [
+        {
+          "alias": "ECC740-DEV",
+          "family": "ECC",
+          "release": "740",
+          "date": "2026-12-03",
+          "level": "unit-test",
+          "evidence": "configs/PP/actions-evidence/ECC740-DEV.txt"
+        },
+        {
+          "alias": "S4816-DEV",
+          "family": "S4",
+          "release": "816",
+          "date": "2026-12-03",
+          "level": "handler",
+          "evidence": "configs/PP/actions-evidence/S4816-DEV.txt"
+        }
+      ],
+      "result": {
+        "node": "rows",
+        "shape": "kv",
+        "fields": [
+          {
+            "name": "MATNR",
+            "entity": "MaterialPlant.matnr"
+          },
+          {
+            "name": "PARENT",
+            "entity": "MaterialPlant.matnr"
+          },
+          {
+            "name": "BMTYP"
+          },
+          {
+            "name": "WERKS",
+            "entity": "MaterialPlant.werks"
+          },
+          {
+            "name": "STLAN"
+          },
+          {
+            "name": "STLNR"
+          },
+          {
+            "name": "VWALT"
+          },
+          {
+            "name": "MENGE",
+            "type": "decimal"
+          },
+          {
+            "name": "MEINS"
+          },
+          {
+            "name": "SCHGT"
+          },
+          {
+            "name": "REKRS"
+          },
+          {
+            "name": "CSLTY"
+          },
+          {
+            "name": "DATUV",
+            "type": "date"
+          },
+          {
+            "name": "DATUB",
+            "type": "date"
+          }
+        ],
+        "truncation": {
+          "cut": "flag",
+          "flag": "truncated",
+          "hiddenNoAuth": "hidden_no_auth"
+        },
+        "empty": {
+          "kind": "node-absent"
+        },
+        "notes": [
+          "one row per BOM and alternative (COLLECT: quantities of several items of one BOM add up); one BOM can still return several rows when its items differ in validity, phantom flag or unit",
+          "hidden_no_auth counts where-used ROWS the FM could not authorize (one BOM can yield several rows) (C_STUE_BER); absent initial key fields (VWALT, WERKS of a group BOM) are initial, not missing",
+          "a BOM item shows where the material can be used, not that it is produced"
+        ]
+      }
+    },
+    {
+      "kind": "query",
+      "risk": "none",
+      "id": "PP.REQ.BY_MATERIAL",
+      "object": "Reservation",
+      "title": "List the open reservations (requirements) of a material in a plant",
+      "intents": {
+        "en": [
+          "open reservations of material",
+          "who needs material",
+          "material requirements"
+        ],
+        "ko": [
+          "자재 예약 현황",
+          "자재 소요 조회",
+          "누가 이 자재를 필요로 하나"
+        ]
+      },
+      "params": [
+        {
+          "name": "matnr",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "werks",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "max_rows",
+          "type": "string",
+          "required": false,
+          "technical": true
+        }
+      ],
+      "rules": [
+        "RESB: not deleted, not final-issued, withdrawal items with open quantity; closed orders (TECO, CLSD, DLFL) left out"
+      ],
+      "impl": {
+        "ECC": {
+          "source": [
+            "RESB",
+            "AUFK",
+            "JEST"
+          ]
+        },
+        "S4": {
+          "source": [
+            "RESB",
+            "AUFK",
+            "JEST"
+          ]
+        }
+      },
+      "auth": [
+        {
+          "object": "M_MATE_WRK",
+          "fields": {
+            "ACTVT": "03",
+            "WERKS": "<plant>"
+          }
+        },
+        {
+          "object": "C_AFKO_AWK",
+          "fields": {
+            "WERKS": "<plant>",
+            "AUFART": "<order type>"
+          }
+        }
+      ],
+      "verified_on": [
+        {
+          "alias": "ECC740-DEV",
+          "family": "ECC",
+          "release": "740",
+          "date": "2026-12-03",
+          "level": "handler",
+          "evidence": "configs/PP/actions-evidence/ECC740-DEV.txt"
+        },
+        {
+          "alias": "S4816-DEV",
+          "family": "S4",
+          "release": "816",
+          "date": "2026-12-03",
+          "level": "handler",
+          "evidence": "configs/PP/actions-evidence/S4816-DEV.txt"
+        }
+      ],
+      "result": {
+        "node": "rows",
+        "shape": "kv",
+        "fields": [
+          {
+            "name": "MATNR",
+            "entity": "MaterialPlant.matnr"
+          },
+          {
+            "name": "WERKS",
+            "entity": "MaterialPlant.werks"
+          },
+          {
+            "name": "RSNUM",
+            "entity": "ProdReservation.rsnum"
+          },
+          {
+            "name": "RSPOS",
+            "entity": "ProdReservation.rspos"
+          },
+          {
+            "name": "BDTER",
+            "type": "date"
+          },
+          {
+            "name": "OPEN_QTY",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "MEINS"
+          },
+          {
+            "name": "AUFNR"
+          },
+          {
+            "name": "PLNUM"
+          },
+          {
+            "name": "AUTYP"
+          },
+          {
+            "name": "BAUGR"
+          },
+          {
+            "name": "KDAUF"
+          },
+          {
+            "name": "KDPOS"
+          },
+          {
+            "name": "SOBKZ"
+          },
+          {
+            "name": "XFEHL"
+          }
+        ],
+        "truncation": {
+          "cut": "flag",
+          "flag": "truncated",
+          "hiddenNoAuth": "hidden_no_auth"
+        },
+        "empty": {
+          "kind": "node-absent"
+        },
+        "notes": [
+          "newest requirement date first; the 5000-row read cap and max_rows both set truncated",
+          "hidden_no_auth counts reservations whose order the user may not see (C_AFKO_AWK)"
+        ]
+      }
     }
   ]
 }

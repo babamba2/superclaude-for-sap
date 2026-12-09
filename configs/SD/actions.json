@@ -75,6 +75,11 @@
           "required": false
         },
         {
+          "name": "kunnr",
+          "type": "string",
+          "required": false
+        },
+        {
           "name": "created_from",
           "type": "date",
           "required": false
@@ -82,7 +87,8 @@
         {
           "name": "max_rows",
           "type": "string",
-          "required": false
+          "required": false,
+          "technical": true
         }
       ],
       "clarify": [
@@ -112,7 +118,7 @@
             "VBAK",
             "VBAP"
           ],
-          "note": "status fields moved into VBAK / VBAP on S/4 (not verified on an S/4 system)"
+          "note": "status fields moved into VBAK / VBAP on S/4 (handler verified on an S/4 816 system, including the kunnr filter)"
         }
       },
       "auth": [
@@ -157,8 +163,118 @@
           "date": "2026-11-10",
           "level": "scenario",
           "evidence": "configs/SD/actions-evidence/S4816-DEV-scenarios.txt"
+        },
+        {
+          "alias": "ECC740-DEV",
+          "family": "ECC",
+          "release": "740",
+          "date": "2026-12-03",
+          "level": "handler",
+          "evidence": "configs/SD/actions-evidence/ECC740-DEV.txt"
+        },
+        {
+          "alias": "S4816-DEV",
+          "family": "S4",
+          "release": "816",
+          "date": "2026-12-03",
+          "level": "handler",
+          "evidence": "configs/SD/actions-evidence/S4816-DEV.txt"
         }
-      ]
+      ],
+      "rules": [
+        "kunnr (optional) keeps the orders of one sold-to party; the sales organization stays required"
+      ],
+      "result": {
+        "node": "sd_docs",
+        "shape": "table",
+        "fields": [
+          {
+            "name": "vbeln",
+            "entity": "SalesOrder.vbeln"
+          },
+          {
+            "name": "vbtyp"
+          },
+          {
+            "name": "doc_type"
+          },
+          {
+            "name": "vkorg"
+          },
+          {
+            "name": "vtweg"
+          },
+          {
+            "name": "spart"
+          },
+          {
+            "name": "erdat",
+            "type": "date"
+          },
+          {
+            "name": "date1",
+            "type": "date"
+          },
+          {
+            "name": "netwr",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "waerk"
+          },
+          {
+            "name": "lifsk",
+            "fact": true
+          },
+          {
+            "name": "faksk",
+            "fact": true
+          },
+          {
+            "name": "lfstk",
+            "fact": true
+          },
+          {
+            "name": "wbstk",
+            "fact": true
+          },
+          {
+            "name": "abstk",
+            "fact": true
+          },
+          {
+            "name": "gbstk",
+            "fact": true
+          },
+          {
+            "name": "cmgst",
+            "fact": true
+          },
+          {
+            "name": "uvall",
+            "fact": true
+          },
+          {
+            "name": "status",
+            "fact": true
+          }
+        ],
+        "truncation": {
+          "cut": "flag-after-auth",
+          "flag": "truncated",
+          "hiddenNoAuth": "hidden_no_auth"
+        },
+        "empty": {
+          "kind": "node-absent"
+        },
+        "notes": [
+          "newest first; one row per sales document header, not per item",
+          "flag-after-auth: rows hidden by the sales-area authorization are removed before the cap is applied, so the flag can stay false while more orders exist: say \"may be cut\"",
+          "netwr is the order net value in document currency waerk; never summed across currencies",
+          "cmgst B = credit blocked, lifsk set = delivery blocked; a blank status column is left out (blank = not set)"
+        ]
+      }
     },
     {
       "id": "SD.SO.GET_DETAIL",
@@ -251,6 +367,196 @@
           "evidence": "configs/SD/actions-evidence/S4816-DEV-scenarios.txt"
         }
       ]
+    },
+    {
+      "id": "SD.SO.ITEMS_BY_MATERIAL",
+      "object": "SalesOrder",
+      "kind": "query",
+      "risk": "none",
+      "title": "List the open sales order items and schedule lines of a material in a plant",
+      "intents": {
+        "en": [
+          "open sales order items of material",
+          "who ordered material",
+          "sales demand for material"
+        ],
+        "ko": [
+          "자재 판매오더 현황",
+          "이 자재 주문 내역",
+          "판매 소요 조회"
+        ]
+      },
+      "params": [
+        {
+          "name": "matnr",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "werks",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "vkorg",
+          "type": "string",
+          "required": false,
+          "description": "limit to one sales organization"
+        },
+        {
+          "name": "max_rows",
+          "type": "string",
+          "required": false,
+          "technical": true
+        }
+      ],
+      "impl": {
+        "ECC": {
+          "source": [
+            "VAPMA",
+            "VBAK",
+            "VBAP",
+            "VBEP",
+            "VBUP",
+            "VBFA"
+          ],
+          "note": "items found by the sales index VAPMA; status from VBUP"
+        },
+        "S4": {
+          "source": [
+            "VBAK",
+            "VBAP",
+            "VBEP",
+            "VBFA"
+          ],
+          "note": "items found by VBAP-MATNR; status fields of VBAP"
+        }
+      },
+      "auth": [
+        {
+          "object": "V_VBAK_VKO",
+          "fields": {
+            "VKORG": "<sales org>",
+            "VTWEG": "<distr. channel>",
+            "SPART": "<division>",
+            "ACTVT": "03"
+          }
+        },
+        {
+          "object": "V_VBAK_AAT",
+          "fields": {
+            "AUART": "<order type>",
+            "ACTVT": "03"
+          }
+        }
+      ],
+      "verified_on": [
+        {
+          "alias": "S4816-DEV",
+          "family": "S4",
+          "release": "816",
+          "date": "2026-12-03",
+          "level": "handler",
+          "evidence": "configs/SD/actions-evidence/S4816-DEV.txt"
+        }
+      ],
+      "result": {
+        "node": "rows",
+        "shape": "kv",
+        "fields": [
+          {
+            "name": "MATNR",
+            "entity": "MaterialPlant.matnr"
+          },
+          {
+            "name": "VBELN",
+            "entity": "SalesSchedule.vbeln"
+          },
+          {
+            "name": "POSNR",
+            "entity": "SalesSchedule.posnr"
+          },
+          {
+            "name": "ETENR",
+            "entity": "SalesSchedule.etenr"
+          },
+          {
+            "name": "WERKS",
+            "entity": "MaterialPlant.werks"
+          },
+          {
+            "name": "VKORG"
+          },
+          {
+            "name": "VTWEG"
+          },
+          {
+            "name": "SPART"
+          },
+          {
+            "name": "AUART"
+          },
+          {
+            "name": "VBTYP"
+          },
+          {
+            "name": "WMENG",
+            "type": "decimal"
+          },
+          {
+            "name": "BMENG",
+            "type": "decimal"
+          },
+          {
+            "name": "VRKME"
+          },
+          {
+            "name": "EDATU",
+            "type": "date"
+          },
+          {
+            "name": "MBDAT",
+            "type": "date"
+          },
+          {
+            "name": "LIFSP"
+          },
+          {
+            "name": "LIFSK"
+          },
+          {
+            "name": "CMGST"
+          },
+          {
+            "name": "DELIVERED",
+            "type": "decimal"
+          },
+          {
+            "name": "ITEM_OPEN",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "LFSTA"
+          },
+          {
+            "name": "GBSTA"
+          }
+        ],
+        "truncation": {
+          "cut": "flag-after-auth",
+          "flag": "truncated",
+          "hiddenNoAuth": "hidden_no_auth"
+        },
+        "empty": {
+          "kind": "node-absent"
+        },
+        "notes": [
+          "WMENG and BMENG are the raw VBEP values of the schedule line (order quantity, confirmed quantity); a confirmed line often carries BMENG only (WMENG absent = 0); kept apart, never summed here",
+          "DELIVERED counts quantity of follow-up delivery documents per item (VBFA), not posted goods issue; the open decision uses the item status LFSTA / GBSTA",
+          "flag-after-auth: the flag is set when a further visible item exists after the authorization check, and when the 5000-candidate read cap is reached; conservative wording \"may be cut\" applies. On S/4 the 5000-candidate cap ignores vkorg"
+        ]
+      }
     },
     {
       "id": "SD.SO.CREATE",

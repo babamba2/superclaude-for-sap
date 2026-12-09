@@ -10,6 +10,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadValueTables } from './values.mjs';
+import { validateResultBlock } from './relations.mjs';
 
 let valueTables = null;
 const valueTable = (v) => (valueTables ??= loadValueTables()).find((r) => r.value === v);
@@ -37,6 +38,23 @@ export const S4_FORBIDDEN = [
 // (and every other parameter as a scalar). Keep in sync with abap/biz/zif_mcp_biz_action.intf.abap.
 export const LIST_PARAMS = ['ebelp', 'cbo', 'items', 'fields', 'exists', 'lines', 'dlv_list'];
 const isListType = (t) => t === 'array' || /\[\]$/.test(t ?? '');
+
+let resultComps;
+/** Components of ZIF_MCP_BIZ_ACTION=>ty_result as Map name -> { type, table } (null when the interface cannot be read). */
+function resultComponents() {
+  if (resultComps !== undefined) return resultComps;
+  try {
+    const src = readFileSync(join(ROOT, 'abap', 'biz', 'zif_mcp_biz_action.intf.abap'), 'utf8');
+    const tables = new Set([...src.matchAll(/^\s*(ty_[a-z0-9_]+)\s+TYPE\s+(?:STANDARD\s+|SORTED\s+|HASHED\s+)?TABLE\s+OF\b/gim)].map((m) => m[1].toLowerCase()));
+    tables.add('string_table');
+    const a = src.indexOf('BEGIN OF ty_result,');
+    const b = src.indexOf('END OF ty_result.', a);
+    if (a < 0 || b < 0) { resultComps = null; return resultComps; }
+    resultComps = new Map([...src.slice(a, b).matchAll(/^\s+([a-z][a-z0-9_]*)\s+TYPE\s+([a-z0-9_]+)/gim)]
+      .map((m) => [m[1], { type: m[2].toLowerCase(), table: tables.has(m[2].toLowerCase()) }]));
+  } catch { resultComps = null; }
+  return resultComps;
+}
 
 const ID_RE = /^[A-Z]{2,4}\.[A-Z0-9_]+\.[A-Z0-9_]+$/;
 
@@ -122,6 +140,25 @@ export function validateCatalog(cat, label = 'catalog') {
           }
         }
       }
+    }
+
+    // result block (impact graph): shape, node = a ty_result component, kv fields upper case
+    if (a.result !== undefined) {
+      if (a.kind !== 'query') err(`${at}: only a query action carries a result block`);
+      for (const m of validateResultBlock(a.result, 'result')) err(`${at}: ${m}`);
+      const comps = resultComponents();
+      if (!comps) err(`${at}: zif_mcp_biz_action.intf.abap could not be read or has no ty_result: the result node cannot be checked`);
+      else if (typeof a.result.node === 'string') {
+        const c = comps.get(a.result.node);
+        if (!c) err(`${at}: result.node ${a.result.node} is not a component of ty_result`);
+        else if (!c.table) err(`${at}: result.node ${a.result.node} is a single structure or scalar (${c.type}); v1 reads table and kv nodes only`);
+      }
+      if (a.result.shape === 'kv' && a.result.node !== 'rows') err(`${at}: a kv node is the ty_result component rows`);
+      if (a.result.shape === 'table' && a.result.node === 'rows') err(`${at}: rows is the kv node; shape must be kv`);
+      if (a.result.shape === 'kv')
+        for (const f of a.result.fields ?? []) if (f.name !== String(f.name).toUpperCase()) err(`${at}: kv field ${f.name} must be upper case`);
+      const ids = new Set((a.params ?? []).map((p) => p.name));
+      if (ids.has('max_rows') && a.result.truncation?.cut === 'none') err(`${at}: has max_rows but result.truncation.cut is none`);
     }
 
     for (const v of a.verified_on ?? []) {

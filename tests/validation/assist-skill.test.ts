@@ -106,3 +106,30 @@ describe('assist skill description carries business triggers', () => {
     }
   });
 });
+
+describe('impact routing (EN + KO)', () => {
+  const read = (...p: string[]) => readFileSync(join(ROOT, ...p), 'utf-8');
+  const intent = read('common', 'intent-router.md');
+  const router = read('common', 'skill-router.md');
+  const playbook = read('skills', 'assist', 'impact.md');
+
+  it('routes shortage-consequence questions to assist, not knowledge, in both languages', () => {
+    expect(intent).toMatch(/`impact`[^\n]*`assist`/);
+    expect(intent).toContain('what is affected');
+    expect(intent).toContain('부족하면');
+    expect(intent).toMatch(/not `knowledge`/);
+    expect(router).toMatch(/short \/ late \/ blocked[^\n]*→ assist/);
+    expect(description).toContain('부족하면');
+    expect(description).toMatch(/shortage/);
+  });
+  it('points the assist skill at the playbook and keeps it within the MD limits', () => {
+    expect(skill).toContain('[`impact.md`](impact.md)');
+    expect(playbook.split(/\r?\n/).length).toBeLessThanOrEqual(200);
+    expect(/[\uAC00-\uD7A3]/.test(playbook.replace(/\([^)]*[\uAC00-\uD7A3][^)]*\)/g, ''))).toBe(false);
+  });
+  it('the playbook names no action id and no customer object', () => {
+    const ids = allActions(catalogs, null).map((a: { id: string }) => a.id);
+    for (const id of ids) expect(playbook.includes(id), id).toBe(false);
+    expect(playbook.replace(/YYYY/g, '')).not.toMatch(/\b[ZY][A-Z0-9_]{3,}\b/);
+  });
+});

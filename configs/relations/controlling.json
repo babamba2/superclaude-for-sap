@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "domain": "controlling",
+  "context": {
+    "fiscal_year": {
+      "applies": "business",
+      "question": {
+        "en": "Which fiscal year? Give it as four digits.",
+        "ko": "어느 회계연도를 볼까요? 4자리로 알려주세요."
+      }
+    },
+    "from_period": {
+      "applies": "business",
+      "question": {
+        "en": "From which posting period (1 to 16)?",
+        "ko": "몇 기간부터 볼까요 (1~16)?"
+      }
+    },
+    "to_period": {
+      "applies": "business",
+      "question": {
+        "en": "To which posting period (1 to 16)?",
+        "ko": "몇 기간까지 볼까요 (1~16)?"
+      }
+    },
+    "plan_version": {
+      "applies": "business",
+      "question": {
+        "en": "Which plan version? Give it as three digits, for example 000.",
+        "ko": "어느 계획 버전을 볼까요? 3자리로 알려주세요 (예: 000)."
+      }
+    }
+  },
+  "entities": {
+    "CostCenter": {
+      "key": [
+        {
+          "name": "kokrs",
+          "canon": "as-is"
+        },
+        {
+          "name": "kostl",
+          "canon": "alpha"
+        }
+      ],
+      "label": {
+        "en": "Cost center",
+        "ko": "코스트센터"
+      }
+    }
+  },
+  "edges": [
+    {
+      "id": "CTL.CC.AMOUNTS",
+      "from": "CostCenter",
+      "to": null,
+      "class": "fact",
+      "meaning": {
+        "en": "has these actual and plan totals per cost element in the period range",
+        "ko": "기간 범위에서 원가요소별로 이런 실적과 계획 합계가 있어요"
+      },
+      "action": {
+        "ECC": "CO.CC.GET_ACTUALS",
+        "S4": "CO.CC.GET_ACTUALS"
+      },
+      "bind": {
+        "kokrs": "$from.kokrs",
+        "kostl": "$from.kostl",
+        "fiscal_year": "$ctx.fiscal_year",
+        "from_period": "$ctx.from_period",
+        "to_period": "$ctx.to_period",
+        "version": "$ctx.plan_version"
+      },
+      "emit": {
+        "attrs": [
+          {
+            "field": "KSTAR",
+            "as": "cost_element"
+          },
+          {
+            "field": "PLAN",
+            "as": "plan"
+          },
+          {
+            "field": "ACTUAL",
+            "as": "actual"
+          }
+        ]
+      }
+    }
+  ]
+}

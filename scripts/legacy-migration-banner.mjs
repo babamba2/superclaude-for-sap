@@ -19,7 +19,7 @@
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 function sc4sapHome() {
   return process.env.SC4SAP_HOME_DIR || join(homedir(), '.sc4sap');
@@ -43,7 +43,9 @@ function hasAnyProfile() {
 }
 
 function main() {
-  const cwd = process.cwd();
+  // SC4SAP_WORKSPACE_DIR set → check this client's pointer folder, not the shared cwd (user request 2026-12-08).
+  const wsOverride = (process.env.SC4SAP_WORKSPACE_DIR || '').trim();
+  const cwd = wsOverride ? resolve(wsOverride) : process.cwd();
   const legacy = join(cwd, '.sc4sap', 'sap.env');
   const pointer = join(cwd, '.sc4sap', 'active-profile.txt');
 

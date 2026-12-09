@@ -262,6 +262,15 @@ CLASS zcl_mcp_biz_pp DEFINITION
       IMPORTING is_params        TYPE zif_mcp_biz_action=>ty_params
       RETURNING VALUE(rs_result) TYPE zif_mcp_biz_action=>ty_result.
 
+    " ---- impact graph slice 1a (2026-12-03): where-used (structural) and open reservations (demand), result in rows
+    METHODS bom_where_used
+      IMPORTING is_params        TYPE zif_mcp_biz_action=>ty_params
+      RETURNING VALUE(rs_result) TYPE zif_mcp_biz_action=>ty_result.
+
+    METHODS req_by_material
+      IMPORTING is_params        TYPE zif_mcp_biz_action=>ty_params
+      RETURNING VALUE(rs_result) TYPE zif_mcp_biz_action=>ty_result.
+
     METHODS add_rows
       IMPORTING is_data TYPE any
                 iv_row  TYPE i
@@ -339,6 +348,10 @@ CLASS zcl_mcp_biz_pp IMPLEMENTATION.
     APPEND ls_def TO rt_actions.
     ls_def-id = 'PP.BOM.READ'. ls_def-kind = 'query'. ls_def-risk = 'none'.
     APPEND ls_def TO rt_actions.
+    ls_def-id = 'PP.BOM.WHERE_USED'. ls_def-kind = 'query'. ls_def-risk = 'none'.
+    APPEND ls_def TO rt_actions.
+    ls_def-id = 'PP.REQ.BY_MATERIAL'. ls_def-kind = 'query'. ls_def-risk = 'none'.
+    APPEND ls_def TO rt_actions.
   ENDMETHOD.
 
 
@@ -352,6 +365,10 @@ CLASS zcl_mcp_biz_pp IMPLEMENTATION.
         rs_result = get_detail( is_params ).
       WHEN 'PP.BOM.READ'.
         rs_result = bom_read( is_params ).
+      WHEN 'PP.BOM.WHERE_USED'.
+        rs_result = bom_where_used( is_params ).
+      WHEN 'PP.REQ.BY_MATERIAL'.
+        rs_result = req_by_material( is_params ).
       WHEN OTHERS.
         lv_text = |{ iv_action } is not a query action|.
         add_msg( EXPORTING iv_type = 'E' iv_text = lv_text
@@ -2146,6 +2163,327 @@ CLASS zcl_mcp_biz_pp IMPLEMENTATION.
                      && |{ lv_date DATE = ISO }: { lv_n } items (single level). Component quantities are per base quantity |
                      && |{ ls_top-bmeng NUMBER = USER } { ls_top-bmein } of the header material|.
   ENDMETHOD.
+
+  METHOD bom_where_used.
+    " One level up from a component: the BOMs (material, sales order, WBS) that contain it, valid on the key date.
+    " Structural only: a BOM item proves nothing about production, quantity or date. No hit is not an error.
+    TYPES: BEGIN OF ty_r,
+             matnr  TYPE stpov-idnrk,
+             parent TYPE stpov-matnr,
+             bmtyp  TYPE stpov-bmtyp,
+             werks  TYPE stpov-werks,
+             stlan  TYPE stpov-stlan,
+             stlnr  TYPE stpov-stlnr,
+             vwalt  TYPE stpov-vwalt,
+             menge  TYPE stpov-menge,
+             meins  TYPE stpov-meins,
+             schgt  TYPE stpov-schgt,
+             rekrs  TYPE stpov-rekrs,
+             cslty  TYPE stpov-cslty,
+             datuv  TYPE stpov-datuv,
+             datub  TYPE stpov-datub,
+           END OF ty_r.
+    DATA: lv_matnr TYPE afpo-matnr,
+          lv_mat   TYPE mara-matnr,
+          lv_werks TYPE marc-werks,
+          lv_stlan TYPE stpov-stlan,
+          lv_date  TYPE sy-datum,
+          lv_max   TYPE i VALUE 200,
+          lt_w     TYPE STANDARD TABLE OF stpov,
+          ls_w     TYPE stpov,
+          lt_eq    TYPE STANDARD TABLE OF cscequi,
+          lt_kn    TYPE STANDARD TABLE OF cscknd,
+          lt_ma    TYPE STANDARD TABLE OF cscmat,
+          lt_st    TYPE STANDARD TABLE OF cscstd,
+          lt_tp    TYPE STANDARD TABLE OF csctpl,
+          ls_top   TYPE mc29s,
+          lt_r     TYPE STANDARD TABLE OF ty_r,
+          ls_r     TYPE ty_r,
+          lv_row   TYPE i,
+          lv_n     TYPE i,
+          lv_from  TYPE i,
+          lv_text  TYPE string.
+
+    IF is_params-matnr IS INITIAL OR is_params-werks IS INITIAL.
+      add_msg( EXPORTING iv_type = 'E' iv_text = 'matnr and werks are required (material, plant)'
+               CHANGING  cs_result = rs_result ).
+      RETURN.
+    ENDIF.
+    lv_matnr = to_matnr( is_params-matnr ).
+    lv_mat   = lv_matnr.
+    lv_werks = to_upper( is_params-werks ).
+    lv_stlan = is_params-stlan.
+    IF is_params-key_date IS INITIAL.
+      lv_date = sy-datum.
+    ELSE.
+      lv_date = to_date( is_params-key_date ).
+      IF lv_date IS INITIAL.
+        add_msg( EXPORTING iv_type = 'E' iv_text = 'key_date must be a valid date (YYYY-MM-DD)'
+                 CHANGING  cs_result = rs_result ).
+        RETURN.
+      ENDIF.
+    ENDIF.
+    IF is_params-max_rows IS NOT INITIAL AND strlen( is_params-max_rows ) <= 4 AND is_params-max_rows CO '0123456789'.
+      lv_max = is_params-max_rows.
+      IF lv_max > 1000 OR lv_max < 1.
+        lv_max = 1000.
+      ENDIF.
+    ENDIF.
+
+    SELECT SINGLE matnr FROM mara INTO lv_mat WHERE matnr = lv_matnr.
+    IF sy-subrc <> 0.
+      lv_text = |Material { is_params-matnr } does not exist|.
+      add_msg( EXPORTING iv_type = 'E' iv_text = lv_text CHANGING cs_result = rs_result ).
+      RETURN.
+    ENDIF.
+
+    CALL FUNCTION 'CS_WHERE_USED_MAT'
+      EXPORTING
+        datub              = lv_date
+        datuv              = lv_date
+        matnr              = lv_matnr
+        stlan              = lv_stlan
+        werks              = lv_werks
+        newsi              = 'X'
+      IMPORTING
+        topmat             = ls_top
+      TABLES
+        wultb              = lt_w
+        equicat            = lt_eq
+        kndcat             = lt_kn
+        matcat             = lt_ma
+        stdcat             = lt_st
+        tplcat             = lt_tp
+      EXCEPTIONS
+        call_invalid       = 1
+        material_not_found = 2
+        no_where_used_rec_found    = 3
+        no_where_used_rec_selected = 4
+        no_where_used_rec_valid    = 5
+        OTHERS             = 6.
+    CASE sy-subrc.
+      WHEN 0 OR 3 OR 4 OR 5.
+        " 3 - 5: no BOM contains the material (for the plant, usage and date): an empty answer, not an error
+      WHEN 2.
+        lv_text = |Material { is_params-matnr } does not exist|.
+      WHEN OTHERS.
+        lv_text = |Where-used failed (CS_WHERE_USED_MAT exception { sy-subrc })|.
+    ENDCASE.
+    IF lv_text IS NOT INITIAL.
+      add_msg( EXPORTING iv_type = 'E' iv_text = lv_text CHANGING cs_result = rs_result ).
+      RETURN.
+    ENDIF.
+
+    LOOP AT lt_w INTO ls_w.
+      " Total rows of the gather step carry no item of their own; the FM flags rows it could not
+      " authorize (NBER, LSTFG n), rows of deleted BOMs (DELE) and rows of missing objects (NOBJ).
+      " The module checks the BOM usage authorization (C_STUE_BER) itself, as CS15 does.
+      IF ls_w-sumfg = '*'.
+        CONTINUE.
+      ENDIF.
+      IF ls_w-lstfg = 'n' OR ls_w-excpt = 'NBER'.
+        rs_result-hidden_no_auth = rs_result-hidden_no_auth + 1.
+        CONTINUE.
+      ENDIF.
+      IF ls_w-matnr IS INITIAL OR ls_w-loekz IS NOT INITIAL OR ls_w-excpt = 'DELE' OR ls_w-excpt = 'NOBJ'.
+        CONTINUE.
+      ENDIF.
+      CLEAR ls_r.
+      ls_r-matnr  = lv_matnr.
+      ls_r-parent = ls_w-matnr.
+      ls_r-bmtyp  = ls_w-bmtyp.
+      ls_r-werks  = ls_w-werks.
+      ls_r-stlan  = ls_w-stlan.
+      ls_r-stlnr  = ls_w-stlnr.
+      ls_r-vwalt  = ls_w-vwalt.
+      ls_r-menge  = ls_w-menge.
+      ls_r-meins  = ls_w-meins.
+      ls_r-schgt  = ls_w-schgt.
+      ls_r-rekrs  = ls_w-rekrs.
+      ls_r-cslty  = ls_w-cslty.
+      ls_r-datuv  = ls_w-datuv.
+      ls_r-datub  = ls_w-datub.
+      " One row per BOM and alternative: the quantities of several items of one BOM add up (COLLECT sums menge).
+      COLLECT ls_r INTO lt_r.
+    ENDLOOP.
+    SORT lt_r BY parent werks bmtyp stlan stlnr vwalt.
+
+    lv_n = lines( lt_r ).
+    IF lv_n > lv_max.
+      rs_result-truncated = abap_true.
+      lv_from = lv_max + 1.
+      DELETE lt_r FROM lv_from.
+    ENDIF.
+    LOOP AT lt_r INTO ls_r.
+      lv_row = lv_row + 1.
+      add_rows( EXPORTING is_data = ls_r iv_row = lv_row CHANGING ct_rows = rs_result-rows ).
+    ENDLOOP.
+    lv_row = lines( lt_r ).
+    rs_result-summary = |Material { is_params-matnr } is a component of { lv_row } BOM(s) one level up (plant { lv_werks }, |
+                     && |usage { lv_stlan }, valid on { lv_date DATE = ISO }). A BOM item shows where the material can be used, |
+                     && |not that it is produced, nor in what quantity or when|.
+  ENDMETHOD.
+
+
+  METHOD req_by_material.
+    " Open dependent requirements of a material in a plant (RESB): a requirement that exists, not a BOM that could.
+    " Order status: closed orders (TECO, CLSD, DLFL) are left out; XWAOK is not filtered.
+    TYPES: BEGIN OF ty_q,
+             rsnum TYPE resb-rsnum,
+             rspos TYPE resb-rspos,
+             matnr TYPE resb-matnr,
+             werks TYPE resb-werks,
+             bdter TYPE resb-bdter,
+             bdmng TYPE resb-bdmng,
+             enmng TYPE resb-enmng,
+             meins TYPE resb-meins,
+             aufnr TYPE resb-aufnr,
+             plnum TYPE resb-plnum,
+             baugr TYPE resb-baugr,
+             kdauf TYPE resb-kdauf,
+             kdpos TYPE resb-kdpos,
+             sobkz TYPE resb-sobkz,
+             xfehl TYPE resb-xfehl,
+           END OF ty_q,
+           BEGIN OF ty_o,
+             aufnr  TYPE aufk-aufnr,
+             objnr  TYPE aufk-objnr,
+             auart  TYPE aufk-auart,
+             autyp  TYPE aufk-autyp,
+             werks  TYPE aufk-werks,
+             closed TYPE abap_bool,
+             ok     TYPE abap_bool,
+           END OF ty_o,
+           BEGIN OF ty_r,
+             matnr    TYPE resb-matnr,
+             werks    TYPE resb-werks,
+             rsnum    TYPE resb-rsnum,
+             rspos    TYPE resb-rspos,
+             bdter    TYPE resb-bdter,
+             open_qty TYPE resb-bdmng,
+             meins    TYPE resb-meins,
+             aufnr    TYPE resb-aufnr,
+             plnum    TYPE resb-plnum,
+             autyp    TYPE aufk-autyp,
+             baugr    TYPE resb-baugr,
+             kdauf    TYPE resb-kdauf,
+             kdpos    TYPE resb-kdpos,
+             sobkz    TYPE resb-sobkz,
+             xfehl    TYPE resb-xfehl,
+           END OF ty_r.
+    DATA: lv_matnr TYPE afpo-matnr,
+          lv_mat   TYPE mara-matnr,
+          lv_werks TYPE resb-werks,
+          lv_max   TYPE i VALUE 200,
+          lt_q     TYPE STANDARD TABLE OF ty_q,
+          ls_q     TYPE ty_q,
+          lt_o     TYPE SORTED TABLE OF ty_o WITH UNIQUE KEY aufnr,
+          ls_o     TYPE ty_o,
+          lt_js    TYPE ty_stats,
+          lt_r     TYPE STANDARD TABLE OF ty_r,
+          ls_r     TYPE ty_r,
+          lv_row   TYPE i,
+          lv_n     TYPE i,
+          lv_from  TYPE i,
+          lv_text  TYPE string.
+
+    IF is_params-matnr IS INITIAL OR is_params-werks IS INITIAL.
+      add_msg( EXPORTING iv_type = 'E' iv_text = 'matnr and werks are required (material, plant)'
+               CHANGING  cs_result = rs_result ).
+      RETURN.
+    ENDIF.
+    lv_matnr = to_matnr( is_params-matnr ).
+    lv_mat   = lv_matnr.
+    lv_werks = to_upper( is_params-werks ).
+    IF is_params-max_rows IS NOT INITIAL AND strlen( is_params-max_rows ) <= 4 AND is_params-max_rows CO '0123456789'.
+      lv_max = is_params-max_rows.
+      IF lv_max > 1000 OR lv_max < 1.
+        lv_max = 1000.
+      ENDIF.
+    ENDIF.
+    SELECT SINGLE matnr FROM mara INTO lv_mat WHERE matnr = lv_matnr.
+    IF sy-subrc <> 0.
+      lv_text = |Material { is_params-matnr } does not exist|.
+      add_msg( EXPORTING iv_type = 'E' iv_text = lv_text CHANGING cs_result = rs_result ).
+      RETURN.
+    ENDIF.
+    AUTHORITY-CHECK OBJECT 'M_MATE_WRK' ID 'ACTVT' FIELD '03' ID 'WERKS' FIELD lv_werks.
+    IF sy-subrc <> 0.
+      lv_text = |No authorization to display materials of plant { lv_werks }|.
+      add_msg( EXPORTING iv_type = 'E' iv_text = lv_text CHANGING cs_result = rs_result ).
+      RETURN.
+    ENDIF.
+
+    SELECT rsnum rspos matnr werks bdter bdmng enmng meins aufnr plnum baugr kdauf kdpos sobkz xfehl
+      FROM resb INTO CORRESPONDING FIELDS OF TABLE lt_q UP TO 5000 ROWS
+      WHERE matnr = lv_matnr AND werks = lv_werks
+        AND xloek = space AND kzear = space AND shkzg = 'H'
+      ORDER BY bdter DESCENDING.
+    IF lines( lt_q ) >= 5000.
+      rs_result-truncated = abap_true.
+    ENDIF.
+
+    LOOP AT lt_q INTO ls_q.
+      IF ls_q-bdmng <= ls_q-enmng.
+        CONTINUE.
+      ENDIF.
+      CLEAR ls_r.
+      IF ls_q-aufnr IS NOT INITIAL.
+        READ TABLE lt_o INTO ls_o WITH TABLE KEY aufnr = ls_q-aufnr.
+        IF sy-subrc <> 0.
+          CLEAR ls_o.
+          ls_o-aufnr = ls_q-aufnr.
+          SELECT SINGLE objnr auart autyp werks FROM aufk INTO (ls_o-objnr, ls_o-auart, ls_o-autyp, ls_o-werks)
+            WHERE aufnr = ls_q-aufnr.
+          IF sy-subrc = 0.
+            lt_js = read_stats( ls_o-objnr ).
+            ls_o-closed = is_closed( lt_js ).
+            ls_o-ok = auth_check( iv_obj = 'C_AFKO_AWK' iv_werks = ls_o-werks iv_auart = ls_o-auart iv_actvt = '03' ).
+          ENDIF.
+          INSERT ls_o INTO TABLE lt_o.
+        ENDIF.
+        IF ls_o-closed = abap_true.
+          CONTINUE.
+        ENDIF.
+        IF ls_o-ok = abap_false.
+          rs_result-hidden_no_auth = rs_result-hidden_no_auth + 1.
+          CONTINUE.
+        ENDIF.
+        ls_r-autyp = ls_o-autyp.
+      ENDIF.
+      ls_r-matnr    = lv_matnr.
+      ls_r-werks    = ls_q-werks.
+      ls_r-rsnum    = ls_q-rsnum.
+      ls_r-rspos    = ls_q-rspos.
+      ls_r-bdter    = ls_q-bdter.
+      ls_r-open_qty = ls_q-bdmng - ls_q-enmng.
+      ls_r-meins    = ls_q-meins.
+      ls_r-aufnr    = ls_q-aufnr.
+      ls_r-plnum    = ls_q-plnum.
+      ls_r-baugr    = ls_q-baugr.
+      ls_r-kdauf    = ls_q-kdauf.
+      ls_r-kdpos    = ls_q-kdpos.
+      ls_r-sobkz    = ls_q-sobkz.
+      ls_r-xfehl    = ls_q-xfehl.
+      APPEND ls_r TO lt_r.
+    ENDLOOP.
+    SORT lt_r BY bdter rsnum rspos.
+
+    lv_n = lines( lt_r ).
+    IF lv_n > lv_max.
+      rs_result-truncated = abap_true.
+      lv_from = lv_max + 1.
+      DELETE lt_r FROM lv_from.
+    ENDIF.
+    LOOP AT lt_r INTO ls_r.
+      lv_row = lv_row + 1.
+      add_rows( EXPORTING is_data = ls_r iv_row = lv_row CHANGING ct_rows = rs_result-rows ).
+    ENDLOOP.
+    lv_row = lines( lt_r ).
+    rs_result-summary = |Material { is_params-matnr }, plant { lv_werks }: { lv_row } open reservations of orders and planned |
+                     && |orders (closed orders left out). Open quantity = requirement minus withdrawn quantity|.
+  ENDMETHOD.
+
 
   METHOD add_rows.
     " One name / value pair per filled elementary column of a record (generic query result).

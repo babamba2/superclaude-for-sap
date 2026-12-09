@@ -8,3 +8,9 @@ P PP.ORD.COMPLETE_TECH 1000001 -> subrc 0 with warnings (open qty, no CNF, irrev
 P PP.ORD.GOODS_RECEIPT 1000001 5 -> subrc 0; MATDOC for the order 0 = 0
 R PP.ORD.GOODS_ISSUE backflushed component refused (confirm instead) - correct, positive path not run
 R PP.ORD.CONFIRM refused: test user has no C_AFRU_AWK (authorization gap, not verified)
+# 2026-12-03 impact graph slice 1a, S/4HANA DEV (client 100, QUERY only, installed under one DEV transport; class hashes equal the local files)
+N ABAP Unit NOT RUN: RunUnitTest on a class container returns zero methods on this system, also for the existing ZCL_MCP_BIZ_IF test class (tool limit). Substituted by live refusal-path calls below
+P PP.BOM.WHERE_USED refusal paths live: missing params, bad date, missing material, huge max_rows (no dump)
+P PP.REQ.BY_MATERIAL refusal paths live: missing params, missing material
+P PP.BOM.WHERE_USED component RM-type material, plant 1710: 1 parent BOM, key fields present (BMTYP, STLAN, STLNR, MENGE, MEINS, DATUV, DATUB; VWALT absent = initial)
+P PP.REQ.BY_MATERIAL same material, plant 1710: 53 open reservations of production orders and planned orders, all naming the parent found by the where-used

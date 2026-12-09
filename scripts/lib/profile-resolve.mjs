@@ -15,7 +15,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 export function sc4sapHome() {
   return process.env.SC4SAP_HOME_DIR || join(homedir(), '.sc4sap');
@@ -47,7 +47,18 @@ function hasProfileState(dotSc4sapDir) {
   );
 }
 
+// SC4SAP_WORKSPACE_DIR: a client (desktop app) pins its own pointer folder so a
+// profile switch in another client sharing the cwd cannot change its SAP system
+// (shared pointer, user request 2026-12-08). Resolved path, or null when unset/empty.
+export function workspaceOverride() {
+  const o = (process.env.SC4SAP_WORKSPACE_DIR || '').trim();
+  return o ? resolve(o) : null;
+}
+
 function findDotSc4sapDir(startDir) {
+  // Override set → exactly <override>/.sc4sap, no walk-up (shared pointer, 2026-12-08).
+  const override = workspaceOverride();
+  if (override) return join(override, '.sc4sap');
   let cur = startDir;
   let firstHit = null;
   for (let i = 0; i < 64; i++) {
@@ -67,6 +78,9 @@ function findDotSc4sapDir(startDir) {
 // workspace root as the plugin sees it. Falls back to `startDir` when no
 // `.sc4sap/` exists anywhere on the ancestry chain.
 export function resolveWorkspaceRoot(startDir) {
+  // Override set → it is the workspace root, never cwd (shared pointer, 2026-12-08).
+  const override = workspaceOverride();
+  if (override) return override;
   const hit = findDotSc4sapDir(startDir);
   return hit ? dirname(hit) : startDir;
 }

@@ -90,19 +90,24 @@ echo '{"alias":"KR-DEV","tier":"DEV","host":"https://<host>:<port>","client":"<c
   | node "$CLAUDE_PLUGIN_ROOT/scripts/sap-profile-cli.mjs" add
 ```
 
-Expected JSON: `{ ok, alias, tier, profileDir, passwordStored: "keychain"|"plaintext-fallback"|"none" }`.
+Expected JSON: `{ ok, alias, tier, connection, readonly, passwordStored: "keychain"|"plaintext-fallback"|"none", passwordStore }` — `passwordStore` names the store: `windows-credential-manager`, `macos-keychain`, `secret-service` (Linux), `plaintext` (Linux fallback) or `none`.
 
-`passwordPrompt: true` opens a native window (Windows: a PowerShell console window with hidden input; macOS: osascript; Linux: zenity / kdialog). The CLI waits up to 5 minutes. The secret reaches the CLI over a pipe and goes straight to the keychain; it is never printed.
+`passwordPrompt: true` opens a native window (Windows: a PowerShell console window with hidden input; macOS: an osascript dialog with hidden input; Linux: zenity / kdialog). The CLI waits up to 5 minutes. The secret reaches the CLI over a pipe and goes straight to the OS store (Windows Credential Manager on Windows, macOS Keychain on macOS); it is never printed.
+
+**Windows and macOS never store the password as plaintext.** If the OS store refuses the write, the CLI exits 5 and creates nothing (no profile folder). Linux keeps the plaintext fallback with a warning.
 
 - Exit 2 `password entry cancelled` → ask whether to retry (re-run the same command) or abort.
 - Exit 5 `password prompt unavailable` (headless / SSH / no GUI tool) → create the profile without the password (drop `passwordPrompt`), then tell the user to run `node "$CLAUDE_PLUGIN_ROOT/scripts/sap-profile-cli.mjs" set-password <alias>` in a desktop session. Do NOT fall back to asking in the chat.
-- `passwordStored: "plaintext-fallback"` → warn user explicitly (OS keychain unavailable; password sits plaintext in profile env; re-run once `@napi-rs/keyring` is installable).
+- Exit 5 naming the store (`Windows Credential Manager is not available …` / `Could not save to the macOS Keychain …`) → show the message as is (Windows: ask the IT team — company policy may block it; macOS: allow keychain access when macOS asks, unlock the login keychain), then re-run the same command after the fix. Never write the password into `sap.env` by hand.
+- `passwordStored: "plaintext-fallback"` (Linux only) → warn the user explicitly (no Secret Service; the password sits plaintext in the profile env; re-run `set-password` once a keyring is available).
 
 ## 4.7 — Write active-profile pointer
 
 ```bash
-printf '%s' "$alias" > "$PWD/.sc4sap/active-profile.txt"
+printf '%s' "$alias" > "${SC4SAP_WORKSPACE_DIR:-$PWD}/.sc4sap/active-profile.txt"
 ```
+
+`SC4SAP_WORKSPACE_DIR` (set by the desktop apps) pins this client's own pointer folder; unset → `$PWD` as before.
 
 No config.json is written in the project folder (decision §4.3 — legacy files are deleted by migration, fresh installs never create one).
 

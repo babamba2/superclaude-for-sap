@@ -22,7 +22,7 @@ into a named profile so you can later add QA / PRD / other companies.
 
 Nothing is deleted:
   • original .sc4sap/sap.env → .sc4sap/sap.env.legacy (rollback)
-  • password moves to OS keychain (if available)
+  • password moves to the OS store (Windows Credential Manager / macOS Keychain)
   • activeTransport + systemInfo in config.json are preserved
 
 You can add more profiles later with `sap-option add`.
@@ -62,12 +62,14 @@ Expected JSON response:
   "tier": "DEV",
   "profileDir": "~/.sc4sap/profiles/KR-DEV",
   "archived": "<cwd>/.sc4sap/sap.env.legacy",
-  "passwordStored": "keychain" | "plaintext-fallback" | "none"
+  "passwordStored": "keychain" | "plaintext-fallback" | "none",
+  "passwordStore": "windows-credential-manager" | "macos-keychain" | "secret-service" | "plaintext" | "none"
 }
 ```
 
-- `passwordStored: "keychain"` — password is in the OS keychain; `SAP_PASSWORD` in the profile env is a `keychain:` reference.
-- `passwordStored: "plaintext-fallback"` — keychain was unavailable (headless / missing `@napi-rs/keyring`). The password is plaintext in the profile env. **Tell the user explicitly** and suggest re-running once `@napi-rs/keyring` is installable.
+- `passwordStored: "keychain"` — password is in the OS store; `SAP_PASSWORD` in the profile env is a `keychain:` reference.
+- Exit 5 naming the store (Windows / macOS) — the OS store refused the write; nothing moved (the legacy `sap.env` stays as it was, no profile, no pointer). Show the message (Windows: ask the IT team; macOS: allow keychain access, unlock the login keychain) and re-run after the fix. Windows and macOS never fall back to plaintext.
+- `passwordStored: "plaintext-fallback"` (Linux only) — no Secret Service. The password is plaintext in the profile env. **Tell the user explicitly** and suggest `set-password` once a keyring is available.
 - `passwordStored: "none"` — the legacy env had no `SAP_PASSWORD`.
 
 ## After migration

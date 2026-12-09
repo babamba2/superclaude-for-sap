@@ -928,7 +928,49 @@
           "level": "scenario",
           "evidence": "configs/FI/actions-evidence/S4816-DEV-scenarios.txt"
         }
-      ]
+      ],
+      "result": {
+        "node": "rows",
+        "shape": "kv",
+        "fields": [
+          {
+            "name": "MKOAR",
+            "fact": true
+          },
+          {
+            "name": "BKONT",
+            "fact": true
+          },
+          {
+            "name": "VKONT",
+            "fact": true
+          },
+          {
+            "name": "INTERVAL1",
+            "fact": true
+          },
+          {
+            "name": "INTERVAL2",
+            "fact": true
+          },
+          {
+            "name": "OPEN",
+            "fact": true
+          }
+        ],
+        "truncation": {
+          "cut": "none"
+        },
+        "empty": {
+          "kind": "error"
+        },
+        "notes": [
+          "one row group per account-type interval of the posting period variant; OPEN is YES or NO for the period of the posting date",
+          "no authorization for the company code, an unknown company code and a date without a fiscal period all answer ok:false (not checked)",
+          "a blank column is left out of its group (blank = not set)",
+          "a posting period variant without T001B rows answers ok:true with only a summary and no rows: report \"no period intervals found\", not \"closed\" or \"open\""
+        ]
+      }
     },
     {
       "kind": "query",
@@ -1016,7 +1058,95 @@
           "level": "scenario",
           "evidence": "configs/FI/actions-evidence/S4816-DEV-scenarios.txt"
         }
-      ]
+      ],
+      "result": {
+        "node": "rows",
+        "shape": "kv",
+        "fields": [
+          {
+            "name": "KKBER",
+            "fact": true
+          },
+          {
+            "name": "SEGMENT",
+            "fact": true
+          },
+          {
+            "name": "KNKLI",
+            "fact": true
+          },
+          {
+            "name": "KLIMK",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "SKFOR",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "SSOBL",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "OEIKW",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "OLIKW",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "OFAKW",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "EXPOSURE",
+            "type": "decimal",
+            "fact": true
+          },
+          {
+            "name": "WAERS",
+            "fact": true
+          },
+          {
+            "name": "CTLPC",
+            "fact": true
+          },
+          {
+            "name": "CRBLB",
+            "fact": true
+          },
+          {
+            "name": "SOURCE",
+            "fact": true
+          },
+          {
+            "name": "USED_PCT",
+            "type": "decimal",
+            "fact": true
+          }
+        ],
+        "truncation": {
+          "cut": "none"
+        },
+        "empty": {
+          "kind": "error"
+        },
+        "notes": [
+          "one group; a customer without a credit account in this area answers ok:true with a W message and no rows: say \"no credit account found in this control area / segment\", never \"no limit\" or \"not blocked\". No credit control area on the company code and no authorization answer ok:false (not checked)",
+          "amounts are in the credit currency WAERS; never summed across customers or currencies",
+          "CRBLB set = blocked in credit management; USED_PCT is empty when the limit is zero",
+          "no name or address data",
+          "blank columns are left out: CRBLB absent = not blocked, EXPOSURE absent = zero (not unknown); a failed call is \"not checked\"",
+          "limit and exposure belong to the scope named by KKBER (ECC control area) or SEGMENT (S/4 credit segment); always state it"
+        ]
+      }
     }
   ]
 }

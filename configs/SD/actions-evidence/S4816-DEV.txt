@@ -11,3 +11,9 @@ P SD.DLV.CREATE 6941 -> 20 + 5 (static); 6942 refused credit block
 P SD.BIL.CANCEL 90005894 -> subrc 0 test run ($000000002); VBRK-FKSTO unchanged blank
 R SD.DLV.POST_GI 80000106 -> VL 303 (preceding order 158 missing: data), 180000001 refused (inbound delivery)
 R SD.BIL.CREATE 80003839 -> VF 197 POD open; 60000144 -> F4 746 credit control area config; BDR 10000009 refused
+# 2026-12-03 impact graph slice 1a, S/4HANA DEV (client 100, QUERY only, installed under one DEV transport; class hash equals the local file)
+N ABAP Unit NOT RUN (see PP evidence of the same date); refusal paths checked live: missing params, missing material
+P SD.SO.ITEMS_BY_MATERIAL material with open standard order items, plant 1710, max_rows 5: 10 schedule lines of 5 items, truncated true; fields incl. LFSTA / GBSTA, DELIVERED (delivery-document quantity per item), ITEM_OPEN
+P SD.SO.ITEMS_BY_MATERIAL materials without open demand (finished-goods material, fully completed items): ok:true, rows absent
+# 2026-12-03 impact graph orders domain, S/4 816 DEV (QUERY only)
+H SD.SO.LIST_OPEN kunnr filter (new optional param): short and zero-padded numeric customer number return the same 5 orders; an alphanumeric customer typed in lower case returns its own, different orders; kunnr of 11 characters refused with E (handler level for the kunnr param)

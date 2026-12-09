@@ -87,7 +87,8 @@ export function gate(payload) {
     if (state.source === 'dev' || !state.destination) return `program-test run ${state.program} reads ${String(state.source).toUpperCase()} rows of the connected system — no remote reads in this run`;
     if (dest !== state.destination) return `program-test run ${state.program} reads ${String(state.source).toUpperCase()} rows through ${state.destination} only — not ${dest || '(no destination)'}`;
   }
-  if (state.source === 'prd' && !serverMaskingProven(active.run_dir)) {
+  // only the remote read reaches production; the masked DEV probe that makes the proof must pass (it was blocked too)
+  if (state.source === 'prd' && tool === 'GetRemoteTableContents' && !serverMaskingProven(active.run_dir)) {
     return 'production reads need proof that the MCP server masks: first one masked probe read on DEV (e.g. GetSqlQuery "SELECT mandt FROM t000 UP TO 1 ROWS" with the same mask). An MCP server older than the masking release cannot run production tests.';
   }
   return null;

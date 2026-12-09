@@ -25,7 +25,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveConfigJsonPath } from '../lib/profile-resolve.mjs';
+import { resolveConfigJsonPath, workspaceOverride } from '../lib/profile-resolve.mjs';
 import { patchMixOf, sourcePatchesOf, sourceTextOf } from '../lib/source-file-input.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -43,6 +43,12 @@ const DEFAULT_PROFILE = 'strict';
 // the active profile's config.json is preferred over any legacy project-local
 // config.json that may have been left behind.
 function resolveProjectConfig() {
+  // SC4SAP_WORKSPACE_DIR set → that folder is the project, no walk-up (shared pointer, user request 2026-12-08).
+  const override = workspaceOverride();
+  if (override) {
+    const hit = resolveConfigJsonPath(override);
+    return { configPath: hit ? hit.path : null, projectDir: override, source: hit ? hit.source : null, alias: hit ? hit.alias : null };
+  }
   let dir = process.cwd();
   for (let i = 0; i < 8; i++) {
     if (existsSync(join(dir, '.sc4sap'))) {

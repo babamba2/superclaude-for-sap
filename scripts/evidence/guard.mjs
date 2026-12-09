@@ -51,7 +51,12 @@ const PROTECTED_BASE = /\.sc4sap[\\/]+(?:evidence(?:[\\/]|\b)|program[\\/]+[^\\/
 // A program-test run under any base folder (`pt.mjs init --base`, e.g. a web run's own output folder):
 // program/<PROG>/test/<yyyymmdd-hhmmss>/<script- or hook-written file>.
 const PROTECTED_RUN = /(?:^|[\\/])program[\\/]+[^\\/\s"']+[\\/]+test[\\/]+\d{8}-\d{6}[\\/]+(?:state\.json|capture\.jsonl|fingerprints\.json|pt-receipt\.json|rows(?:[\\/]|\b)|src(?:[\\/]|\b)|ddic(?:[\\/]|\b)|harness(?:[\\/]|\b))/i;
-const PROTECTED = { test: (s) => PROTECTED_BASE.test(s) || PROTECTED_RUN.test(s) };
+// Business-query envelope files (RunBusinessQuery output "file"): written only by the MCP server; the impact
+// engine takes them as evidence, so an agent must not plant or edit one.
+// Also the impact run state (work/<alias>/impact/), which `impact.mjs report` prints as evidence, and `.` / `x/..`
+// segments before biz. Limit: a `cd` into the folder followed by a relative path is not seen.
+const PROTECTED_BIZ = /\.sc4sap[\\/]+work[\\/]+[^\\/\s"']+[\\/]+(?:mcp-output[\\/]+(?:(?:\.|[^\\/\s"']+[\\/]+\.\.)[\\/]+)*biz|impact)(?:[\\/]|\b)/i;
+const PROTECTED = { test: (s) => PROTECTED_BASE.test(s) || PROTECTED_RUN.test(s) || PROTECTED_BIZ.test(s) };
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 
@@ -427,7 +432,7 @@ export function decide(payload) {
     // the plugin's own build-receipt.mjs (resolved against the cwd, as pt.mjs) with plain arguments
     const b = cmd.match(/^\s*node\s+("[^"]*build-receipt\.mjs"|\S*build-receipt\.mjs)(\s+[\w\-,.:\\/"]+)*\s*$/);
     const onlyBuilder = !!b && isPluginScript(unq(b[1]), payload?.cwd, BR_PATH);
-    return onlyBuilder || onlyPluginPt(cmd, payload?.cwd) ? null : 'evidence ledger, receipt.json and program-test run files are protected; use the Read tool to read them, build-receipt.mjs / the plugin\'s program-test/pt.mjs to write them';
+    return onlyBuilder || onlyPluginPt(cmd, payload?.cwd) ? null : 'evidence ledger, receipt.json, program-test run files and business-query envelopes are protected; use the Read tool to read them, build-receipt.mjs / the plugin\'s program-test/pt.mjs to write them';
   }
   return null;
 }

@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "domain": "finance",
+  "context": {
+    "key_date": {
+      "applies": "business",
+      "question": {
+        "en": "Valid on which date? Give it as YYYY-MM-DD.",
+        "ko": "어느 기준일 기준으로 볼까요 (오늘 또는 다른 날짜)?"
+      }
+    }
+  },
+  "entities": {
+    "CompanyCode": {
+      "key": [
+        {
+          "name": "bukrs",
+          "canon": "as-is"
+        }
+      ],
+      "label": {
+        "en": "Company code",
+        "ko": "회사코드"
+      }
+    },
+    "CustomerCompany": {
+      "key": [
+        {
+          "name": "kunnr",
+          "canon": "alpha"
+        },
+        {
+          "name": "bukrs",
+          "canon": "as-is"
+        }
+      ],
+      "label": {
+        "en": "Customer in company code",
+        "ko": "회사코드의 고객"
+      }
+    }
+  },
+  "edges": [
+    {
+      "id": "FIN.CC.PERIOD",
+      "from": "CompanyCode",
+      "to": null,
+      "class": "fact",
+      "meaning": {
+        "en": "has these posting periods open or closed on the date",
+        "ko": "기준일에 이런 전기 기간이 열려 있거나 닫혀 있어요"
+      },
+      "action": {
+        "ECC": "FI.PERIOD.GET_STATUS",
+        "S4": "FI.PERIOD.GET_STATUS"
+      },
+      "bind": {
+        "bukrs": "$from.bukrs",
+        "posting_date": "$ctx.key_date"
+      },
+      "emit": {
+        "attrs": [
+          {
+            "field": "MKOAR",
+            "as": "account_type"
+          },
+          {
+            "field": "VKONT",
+            "as": "from_account"
+          },
+          {
+            "field": "BKONT",
+            "as": "to_account"
+          },
+          {
+            "field": "OPEN",
+            "as": "open"
+          }
+        ]
+      }
+    },
+    {
+      "id": "FIN.CUS.CREDIT",
+      "from": "CustomerCompany",
+      "to": null,
+      "class": "fact",
+      "meaning": {
+        "en": "has this credit limit, exposure and credit block",
+        "ko": "이런 여신 한도, 노출액, 여신 차단이 있어요"
+      },
+      "action": {
+        "ECC": "FI.AR.GET_CREDIT_STATUS",
+        "S4": "FI.AR.GET_CREDIT_STATUS"
+      },
+      "bind": {
+        "kunnr": "$from.kunnr",
+        "bukrs": "$from.bukrs"
+      },
+      "emit": {
+        "attrs": [
+          "KKBER",
+          "SEGMENT",
+          "KLIMK",
+          "EXPOSURE",
+          "WAERS",
+          "CTLPC",
+          "CRBLB"
+        ]
+      }
+    }
+  ]
+}

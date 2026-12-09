@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "domain": "orders",
+  "context": {
+    "sales_org": {
+      "applies": "business",
+      "question": {
+        "en": "Which sales organization? Name it (one call per sales organization).",
+        "ko": "어느 판매조직을 볼까요? 코드를 알려주세요."
+      }
+    },
+    "so_status": {
+      "applies": "business",
+      "enum": true,
+      "options": [
+        "all_open",
+        "not_delivered",
+        "partly_delivered",
+        "delivery_blocked",
+        "credit_blocked",
+        "incomplete"
+      ],
+      "question": {
+        "en": "Which open sales orders: all open, not delivered, partly delivered, delivery blocked, credit blocked or incomplete?",
+        "ko": "어떤 미결 수주를 볼까요: 전체 미결, 미출고, 부분 출고, 출하 차단, 여신 차단, 미완성?"
+      }
+    }
+  },
+  "entities": {
+    "Customer": {
+      "key": [
+        {
+          "name": "kunnr",
+          "canon": "alpha"
+        }
+      ],
+      "label": {
+        "en": "Customer",
+        "ko": "고객"
+      }
+    },
+    "SalesOrder": {
+      "key": [
+        {
+          "name": "vbeln",
+          "canon": "as-is"
+        }
+      ],
+      "label": {
+        "en": "Sales order",
+        "ko": "수주"
+      }
+    }
+  },
+  "edges": [
+    {
+      "id": "ORD.CUS.OPEN_SO",
+      "from": "Customer",
+      "to": "SalesOrder",
+      "class": "demand",
+      "meaning": {
+        "en": "has an open sales order",
+        "ko": "미결 수주가 있어요"
+      },
+      "action": {
+        "ECC": "SD.SO.LIST_OPEN",
+        "S4": "SD.SO.LIST_OPEN"
+      },
+      "bind": {
+        "kunnr": "$from.kunnr",
+        "vkorg": "$ctx.sales_org",
+        "status": "$ctx.so_status"
+      },
+      "emit": {
+        "key": {
+          "vbeln": "vbeln"
+        },
+        "attrs": [
+          "erdat",
+          "netwr",
+          "waerk",
+          "lifsk",
+          "cmgst",
+          "status"
+        ]
+      },
+      "fanout": 10
+    }
+  ]
+}

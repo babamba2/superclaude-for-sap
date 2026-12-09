@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "domain": "supply",
+  "context": {
+    "plant_scope": {
+      "applies": "business",
+      "list": true,
+      "options": ["one plant", "a list of plants (comma separated)"],
+      "question": { "en": "Which plants should be looked at? Name them (one plant, or a comma separated list).", "ko": "어느 플랜트를 볼까요? 플랜트 코드를 알려주세요 (하나 또는 쉼표로 여러 개)." }
+    },
+    "bom_usage": {
+      "applies": "business",
+      "list": true,
+      "options": ["one usage code", "a list of usage codes (comma separated, one call each)"],
+      "question": { "en": "Which BOM usage codes (for example 1 production, 3 universal)? Name them; an all-usages answer is not supported here.", "ko": "어느 BOM 용도 코드를 볼까요 (예: 1 생산, 3 범용)? 코드를 알려주세요. 전체는 지원하지 않아요." }
+    },
+    "key_date": {
+      "applies": "business",
+      "question": { "en": "Valid on which date? Give it as YYYY-MM-DD.", "ko": "어느 기준일 기준으로 볼까요 (오늘 또는 다른 날짜)?" }
+    }
+  },
+  "entities": {
+    "MaterialPlant": {
+      "key": [ { "name": "matnr", "canon": "upper" }, { "name": "werks", "canon": "as-is" } ],
+      "label": { "en": "Material in plant", "ko": "플랜트 자재" }
+    },
+    "ProdReservation": {
+      "key": [ { "name": "rsnum", "canon": "alpha" }, { "name": "rspos", "canon": "alpha" } ],
+      "label": { "en": "Reservation of a production or planned order", "ko": "생산/계획오더 예약" }
+    },
+    "SalesSchedule": {
+      "key": [ { "name": "vbeln", "canon": "as-is" }, { "name": "posnr", "canon": "alpha" }, { "name": "etenr", "canon": "alpha" } ],
+      "label": { "en": "Sales order schedule line", "ko": "판매오더 납품일정" }
+    }
+  },
+  "edges": [
+    {
+      "id": "SUP.MAT.USED_IN",
+      "from": "MaterialPlant", "to": "MaterialPlant",
+      "meaning": { "en": "is a component of", "ko": "의 구성품이에요" },
+      "class": "structural",
+      "action": { "ECC": "PP.BOM.WHERE_USED", "S4": "PP.BOM.WHERE_USED" },
+      "bind": { "matnr": "$from.matnr", "werks": "$ctx.plant_scope", "stlan": "$ctx.bom_usage", "key_date": "$ctx.key_date" },
+      "emit": {
+        "key": { "matnr": "PARENT", "werks": "WERKS" },
+        "attrs": ["STLNR", "MENGE", "MEINS", "SCHGT", "REKRS"],
+        "emptyKey": { "werks": "expandToPlantScope" }
+      },
+      "repeat": true,
+      "fanout": 10
+    },
+    {
+      "id": "SUP.MAT.RESERVED_BY",
+      "from": "MaterialPlant", "to": "ProdReservation",
+      "meaning": { "en": "is reserved by an open order requirement", "ko": "미결 오더 소요에 예약돼 있어요" },
+      "class": "demand",
+      "action": { "ECC": "PP.REQ.BY_MATERIAL", "S4": "PP.REQ.BY_MATERIAL" },
+      "bind": { "matnr": "$from.matnr", "werks": "$from.werks" },
+      "emit": { "key": { "rsnum": "RSNUM", "rspos": "RSPOS" }, "attrs": ["OPEN_QTY", "MEINS", "BDTER", "AUFNR", "PLNUM"] }
+    },
+    {
+      "id": "SUP.MAT.SO_ITEMS",
+      "from": "MaterialPlant", "to": "SalesSchedule",
+      "meaning": { "en": "is wanted by an open sales order schedule line", "ko": "미결 판매오더 납품일정에서 필요로 해요" },
+      "class": "demand",
+      "action": { "ECC": "SD.SO.ITEMS_BY_MATERIAL", "S4": "SD.SO.ITEMS_BY_MATERIAL" },
+      "bind": { "matnr": "$from.matnr", "werks": "$from.werks" },
+      "emit": { "key": { "vbeln": "VBELN", "posnr": "POSNR", "etenr": "ETENR" }, "attrs": ["WMENG", "BMENG", "VRKME", "ITEM_OPEN", "EDATU", "MBDAT"] }
+    },
+    {
+      "id": "SUP.MAT.STOCK",
+      "from": "MaterialPlant", "to": null,
+      "meaning": { "en": "has this stock in the plant", "ko": "플랜트에 이 재고가 있어요" },
+      "class": "fact",
+      "action": { "ECC": "MM.STOCK.GET", "S4": "MM.STOCK.GET" },
+      "bind": { "matnr": "$from.matnr", "werks": "$from.werks" },
+      "emit": {
+        "attrs": [
+          { "field": "LABST", "aggregate": "sum", "as": "unrestricted_stock" },
+          { "field": "INSME", "aggregate": "sum", "as": "quality_inspection_stock" },
+          { "field": "SPEME", "aggregate": "sum", "as": "blocked_stock" }
+        ]
+      }
+    }
+  ]
+}

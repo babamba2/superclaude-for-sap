@@ -5,12 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-09
+
+Transport requests changed through MCP on systems whose ADT cannot. Needs MCP **4.16.0** at `cc186ab` (pin below).
+
 ### Added
+- **`UpdateTransport`** (MCP) and the **`CreateTransport` fallback**: on BASIS < 7.50 the ADT endpoint cannot create or change a request, so both tools go through the dispatcher action `CTS_MANAGE` → FM `ZMCP_CTS_MANAGE` (`abap/zmcp_cts_manage.abap`, branch `abap/zmcp_adt_dispatch_cts_branch.abap`): create a request, record Z / Y objects on it, change description, target and owner of an own, modifiable request. Refuses tasks, foreign and released requests, production / test / training clients, a change to LOCAL while the request holds objects. Never releases or deletes. DEV systems only; install steps in `abap/README.md`. Without the install the tools answer with an install hint.
 - **ECC dispatcher**: row counts (`TABLE_READ count_only`), dictionary views read after every base table passed the read rules, and `REMOTE_COUNT` (row count of a table of another system). Reinstall `ZMCP_ADT_DISPATCH` to use them.
 - **Screen themes** `quartz` and `belize` for the SAP screen mockups.
+- **`SC4SAP_WORKSPACE_DIR`**: when set, the resolver, hooks, profile CLI and MCP bridge read and write the active-profile pointer in that folder instead of the cwd, so clients sharing a folder keep their own SAP system. Unset = unchanged.
 
 ### Changed
-- MCP pin `c66b6dd` → `6d15bdb`: row counts, and the table blocklist for the base tables of views.
+- MCP pin `c66b6dd` → `cc186ab`: row counts, the table blocklist for the base tables of views, `UpdateTransport` and the `CreateTransport` fallback.
 
 ### Fixed
 - **SPRO extraction read tables that do not exist.** `extract-spro.mjs` cut the first two characters off every `V_` name, and many catalog names in `configs/*/spro.md` were no SAP object at all (no view in DD25L, no table in DD02L on ECC or S/4). The script now resolves each name through the DDIC first (`scripts/lib/spro-ddic.mjs`): a view is read through its DD25L base table, a name that is neither a view nor a table is listed in `errors[]` with `kind: "catalog"` and not read. `--check` resolves the names only and writes `spro-check.json`. The catalogs now name real tables, or `-` for an IMG activity without one.

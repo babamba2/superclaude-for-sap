@@ -32,3 +32,5 @@ P MM.PO.SET_DELIVERY_COMPLETE 4500000036/10 -> subrc 0 NO_MORE_GR X; EKPO-ELIKZ 
 P MM.PO.SET_FINAL_INVOICE 4500000036/10 -> subrc 0 FINAL_INV X; EKPO-EREKZ unchanged blank
 P MM.PO.CHANGE_QUANTITY 4500000036/10 10 -> 9 -> BAPI test run refused (MEPO 001 schedule lines, 06 680 source validity): real checks reached; EKPO-MENGE unchanged 10
 P MM.GR.POST 4500000036/10 1 ST 171A -> subrc 0 (BAPI_GOODSMVT_CREATE test run); MATDOC rows for the PO 2 = 2
+# 2026-12-03 impact graph slice 1a, S/4HANA DEV (client 100, QUERY only, installed under one DEV transport, activation: legacy MARC / MARD warnings only)
+P MM.STOCK.GET read-back for a stocked material in one plant: one row group per storage location, LABST present, MATNR row present
