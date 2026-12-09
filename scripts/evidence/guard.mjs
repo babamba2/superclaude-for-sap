@@ -80,11 +80,17 @@ const WIDE_READ = /[*?]|(?:^|\s)-[a-zA-Z]*[rR][a-zA-Z]*\b|-Recurse\b|\s\/s\b|\bt
 const MOVE_ONLY = /^\s*(?:rm|mv|mkdir|rmdir|Remove-Item|Move-Item|New-Item)\b/i;
 const CHAINED = /;|&&|\|\||\||\$\(|`|\n|\r/;
 const CD_LIKE = /(?:^|[;&|\s])(?:cd|pushd|Set-Location|sl|chdir)\s/i;
-const SC4SAP_HOME_REF = /\.sc4sap(?:\/|\b)|SC4SAP_HOME_DIR/i;
+// `.sc4sap` as a whole name: a sibling such as `.sc4sap-app-hanta` (the standalone app's workspace) is not the home
+const SC4SAP_HOME_REF = /\.sc4sap(?:\/|\b(?!-))|SC4SAP_HOME_DIR/i;
+/** True when `s` (lower-case) holds the resolved home path as a whole folder name, not as the start of a longer one (`<home>-app`). */
+const hasHomePath = (s, homeN) => {
+  for (let i = s.indexOf(homeN); i >= 0; i = s.indexOf(homeN, i + 1)) if (!/[\w-]/.test(s[i + homeN.length] || '')) return true;
+  return false;
+};
 const PROFILES_REF = /(?:\.sc4sap|SC4SAP_HOME_DIR)[^\s"']*?\/+profiles\b/i;
 const EXACT_PROFILE_FILE = /(?:\.sc4sap|SC4SAP_HOME_DIR)[^\s"']*?\/+profiles\/+[\w.-]+\/+(?:sap\.env|config\.json)(?![\w.])/gi;
 const INTERPRETER = /\b(?:node|nodejs|deno|bun)(?:\.exe)?\b[^|;&]*\s(?:-e|--eval|-p|--print|eval)\b|\bpython[0-9.]*(?:\.exe)?\b[^|;&]*\s-c\b|\b(?:perl|ruby|php)(?:\.exe)?\b[^|;&]*\s-[er]\b|\b(?:powershell|pwsh)(?:\.exe)?\b[^|;&]*\s-(?:c|command|e|ec|encodedcommand)\b|\b(?:bash|sh|zsh|dash)(?:\.exe)?\b[^|;&]*\s-c\b|\bcmd(?:\.exe)?\b[^|;&]*\s\/[ck]\b|\b(?:Invoke-Expression|iex)\b/i;
-const HOME_REF = /\.sc4sap|sc4sap_home|homedir|USERPROFILE|\$\{?HOME\b|\$\{?env:HOME\b|%HOMEPATH%|HOMEDRIVE|~\/|Path\.home|expanduser|GetFolderPath|env\.HOME\b|env\[.HOME|environ\[.HOME|environ\.get\(.HOME|getenv\(.HOME/i;
+const HOME_REF = /\.sc4sap(?!-)|sc4sap_home|homedir|USERPROFILE|\$\{?HOME\b|\$\{?env:HOME\b|%HOMEPATH%|HOMEDRIVE|~\/|Path\.home|expanduser|GetFolderPath|env\.HOME\b|env\[.HOME|environ\[.HOME|environ\.get\(.HOME|getenv\(.HOME/i;
 // Decoding inside a command hides the path it reads (`cat $(echo <base64> | base64 -d)`).
 const DECODE = /\bbase64\b[^|;&]*\s(?:-d|-D|--decode)\b|\bcertutil(?:\.exe)?\b[^|;&]*\s[-/]decode(?:hex)?\b|FromBase64String|\bopenssl\b[^|;&]*\b(?:base64|enc)\b[^|;&]*\s-d\b|\bxxd\b[^|;&]*\s-r\b/i;
 const ENCODED_PS =/\b(?:powershell|pwsh)(?:\.exe)?\b[^|;&]*\s-(?:e|ec|encodedcommand)\b/i;
@@ -389,7 +395,7 @@ export function maskKeyRefusal(payload) {
 function shellHomeChecks(full, fullNb, raw) {
   // the sc4sap home as written (.sc4sap / SC4SAP_HOME_DIR) or as its resolved path
   const homeN = normPath(sc4sapHome());
-  const namesHome = (s) => SC4SAP_HOME_REF.test(s) || s.toLowerCase().includes(homeN);
+  const namesHome = (s) => SC4SAP_HOME_REF.test(s) || hasHomePath(s.toLowerCase(), homeN);
   const cmd = full;
   if ((namesHome(full) || namesHome(fullNb)) && (LINK.test(full) || LINK.test(fullNb))) return 'no links to or inside the sc4sap folder';
   const lower = cmd.toLowerCase();
@@ -397,7 +403,7 @@ function shellHomeChecks(full, fullNb, raw) {
   const exactFiles = new RegExp(`${homeN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/profiles/+[\\w.-]+/+(?:sap\\.env|config\\.json)(?![\\w.])`, 'gi');
   if (ENCODED_PS.test(raw)) return 'encoded PowerShell cannot be checked';
   if (DECODE.test(raw) || DECODE.test(cmd)) return 'a decoded command or path cannot be checked — write it out in plain text';
-  if (INTERPRETER.test(cmd) && (HOME_REF.test(cmd) || HOME_REF.test(raw) || lower.includes(homeN))) return 'no interpreter one-liner on the sc4sap / home folder';
+  if (INTERPRETER.test(cmd) && (HOME_REF.test(cmd) || HOME_REF.test(raw) || hasHomePath(lower, homeN))) return 'no interpreter one-liner on the sc4sap / home folder';
   if (namesProfiles(cmd)) {
     const moveOnly = MOVE_ONLY.test(cmd) && !CHAINED.test(raw) && !CD_LIKE.test(cmd);
     const rest = cmd.replace(EXACT_PROFILE_FILE, '').replace(exactFiles, '');
