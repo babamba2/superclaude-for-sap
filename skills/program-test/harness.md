@@ -91,4 +91,4 @@ ENDCLASS.
 
 ## Upload
 
-The main thread uploads `<run>/harness/<NAME>.abap` byte for byte (`UpdateProgram` `source_code`). The ledger records the hash of every upload; the verdict refuses a run whose uploaded source differs from the generated file, was not activated after the upload, or has no ABAP Unit result after it. The same holds for each mutant and the tamper copy.
+The main thread uploads `<run>/harness/<NAME>.abap` byte for byte (`UpdateProgram` `source_file`, absolute path; `source_code` only as the fallback in [`SKILL.md`](SKILL.md) Step 7). The ledger records the hash of every upload; the verdict refuses a run whose uploaded source differs from the generated file, was not activated after the upload, or has no ABAP Unit result after it. The same holds for each mutant and the tamper copy.

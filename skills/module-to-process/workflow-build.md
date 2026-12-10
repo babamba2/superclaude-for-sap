@@ -38,10 +38,12 @@ Continues [`workflow.md`](workflow.md). Path variables, checkpoints and escalati
 ## Step 9 — Validation + handoff
 
 1. Print the Step 9 line.
-2. Check (read the model, not the HTML):
-   - every confirmed entry point of `attach.json` (minus `excluded`) appears in some row's `tcodes` / variant, or in `step4.json → unplaced` — list the missing ones
-   - every L4 has `kind`; every `cbo` / `enh` / `ext` L4 has a task sheet with ≥ 1 rule and ≥ 2 steps (or a `Task sheet not generated` tbd)
-   - no `GetTableContents` / `GetSqlQuery` was called in this run
+2. Check with the script — do **not** `Read` `process-model.json` or the HTML:
+   `node "<PLUGIN_ROOT>/scripts/process/build-process-doc.mjs" "<STATE_DIR>/process-model.json" --check --attach "<STATE_DIR>/attach.json" --step4 "<STATE_DIR>/step4.json"`
+   - `coverage.missingEntries` — confirmed entry points (minus `excluded`) in no row / variant and not in `step4.json → unplaced`: list them all
+   - `coverage.noKind` — L4 without `kind`; `coverage.thinSheets` — `cbo` / `enh` / `ext` L4 without ≥ 1 rule and ≥ 2 steps (and no `Task sheet not generated` tbd): list them
+   - also confirm no `GetTableContents` / `GetSqlQuery` was called in this run
+   - the summary counts below come from `coverage.counts`; step 4 takes the question texts from `coverage.openQuestions`
 3. Print the summary:
    ```
    Done [████████████████████] 100%

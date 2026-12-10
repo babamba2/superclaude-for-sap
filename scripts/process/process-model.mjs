@@ -123,3 +123,46 @@ export function checkModel(model) {
   for (const s of m.scope.systems) if (s.kind && !SYSTEM_KINDS.includes(s.kind)) errors.push(`scope.systems ${s.id}: kind "${s.kind}" not in ${SYSTEM_KINDS.join('/')}`);
   return { errors, warnings };
 }
+
+/** Placeholder lines assemble-model.mjs writes for a task whose sheet was not generated. */
+const NOT_GENERATED = ['Task 시트가 생성되지 않았어요', 'Task sheet not generated', 'タスクシート未作成'];
+
+/**
+ * Step 9 checks, so nobody has to read the model: entry points no row covers, L4 without kind,
+ * custom L4 with a thin task sheet, and the counts of the handoff summary. Nothing is truncated.
+ * A TCode entry must be in a row's / variant's tcodes; a program entry may also be in objects.
+ */
+export function coverageCheck(model, attach = null, step4 = null) {
+  const m = normalizeModel(model);
+  const key = (v) => String((typeof v === 'string' ? v : v?.entry ?? v?.id ?? v?.name) ?? '').replace(/^(TRAN|PROG):/i, '').toUpperCase();
+  const holders = m.rows.flatMap(r => [r, ...arr(r.variants)]);
+  const tcodes = new Set(holders.flatMap(h => arr(h.tcodes).map(key)));
+  const objects = new Set(holders.flatMap(h => arr(h.objects).map(key)));
+  const set = new Set([...arr(attach?.excluded), ...arr(step4?.unplaced)].map(key));
+  const entries = arr(attach?.entries);
+  const missingEntries = entries.filter(e => {
+    const names = [key(e.name), key(e.id)].filter(Boolean);
+    return !names.some(n => set.has(n) || tcodes.has(n) || (e.type !== 'TRAN' && objects.has(n)));
+  }).map(e => e.name || e.id);
+
+  const l4 = m.rows.filter(r => r.level === 4);
+  const noKind = l4.filter(r => !r.kind).map(r => r.code);
+  const thinSheets = l4.filter(r => ['cbo', 'enh', 'ext'].includes(r.kind))
+    .filter(r => !arr(r.task?.tbd).some(t => NOT_GENERATED.includes(t)))
+    .filter(r => !r.task || arr(r.task.rules).length < 1 || arr(r.task.steps).length < 2)
+    .map(r => r.code);
+
+  const rules = l4.flatMap(r => arr(r.task?.rules));
+  const level = (n) => m.rows.filter(r => r.level === n).length;
+  const counts = {
+    l1: level(1), l2: level(2), l3: level(3), l4: l4.length,
+    ...Object.fromEntries(KINDS.map(k => [k, l4.filter(r => r.kind === k).length])),
+    variants: l4.reduce((n, r) => n + arr(r.variants).length, 0),
+    taskSheets: l4.filter(r => r.task?.definition).length,
+    rules: rules.length,
+    rulesWithSource: rules.filter(r => typeof r !== 'string' && r.source).length,
+    openQuestions: m.openQuestions.length,
+  };
+  // the handoff points open questions at a consultant, so the texts go out too, not only the count
+  return { entries: entries.length, missingEntries, noKind, thinSheets, counts, openQuestions: m.openQuestions };
+}
