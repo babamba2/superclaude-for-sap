@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Changed
+
+- **Transport rule: target system.** A request for an object of a transportable package must pass `target_system`; without it the request can be local and the save fails with "Operation terminated" (`common/transport-client-rule.md`).
+
 ## [1.2.0] — 2026-12-09
 
 Transport requests changed through MCP on systems whose ADT cannot. Needs MCP **4.16.0** at `cc186ab` (pin below).

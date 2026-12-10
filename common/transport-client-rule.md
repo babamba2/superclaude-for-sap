@@ -12,6 +12,10 @@ Every call to `CreateTransport` MUST pass the `client` parameter, resolved in th
 
 Never rely on the tool's default — there is no guaranteed default, and behavior varies by SAP backend release and RFC/SOAP flavor.
 
+## Target system
+
+A request for an object of a transportable package MUST also pass `target_system`. Without it the request is created as local on some backends, and saving such an object into it fails with an unspecific error ("Operation terminated"). Take the target of recent requests for the same package (`ListTransports`, or `E070-TARSYSTEM`), confirm it with the user once per system, and pass it on every later call. Pass `LOCAL` only when the user wants a local request.
+
 ## Why the client matters (SCC4 context)
 
 - SAP systems host multiple **clients** (e.g., 100 for dev, 200 for QA-local, 800 for customizing).
