@@ -212,30 +212,6 @@ describe('verdict', () => {
     expect(led('UpdateProgram', { program_name: 'P', source_code: 'a  \r\nb\r\n' })?.source_sha256).toBe(srcSha('a\nb'));
   });
 
-  it('source_file upload (the harness file itself) carries the same hash as an inline upload', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'pt-src-'));
-    try {
-      const file = join(dir, 'ZSC4SAP_PT_DEMO_PT.abap');
-      writeFileSync(file, H, 'utf-8');
-      const w = led('UpdateProgram', { program_name: 'ZSC4SAP_PT_DEMO_PT', source_file: file });
-      expect(w?.source_sha256).toBe(srcSha(H));
-      const all = { cases: CASES.cases.filter((c) => c.testable !== false) };
-      const base = good();
-      base[1] = { ...w!, t: base[1]!.t };
-      expect(decide(state(), all, 'E1', base).verdict).toBe('PASS');
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('mutants skipped: a red case is still PROGRAM_DEFECT, an all-green run is never PASS', () => {
-    const s = { ...state(), mutants: [], tamper: null };
-    const red = uploadRun('ZSC4SAP_PT_DEMO_PT', H, { C01_OPEN_ONLY: false, C02_NONE_OPEN: true });
-    expect(decide(s, CASES, 'E1', red).verdict).toBe('PROGRAM_DEFECT');
-    const green = uploadRun('ZSC4SAP_PT_DEMO_PT', H, { C01_OPEN_ONLY: true, C02_NONE_OPEN: true });
-    expect(decide(s, CASES, 'E1', green).verdict).toBe('INCOMPLETE');
-  });
-
   it('all green + mutant killed + tamper caught, one case not testable → PARTIAL with the share shown', () => {
     const r = decide(state(), CASES, 'E1', good());
     expect(r.verdict).toBe('PARTIAL');

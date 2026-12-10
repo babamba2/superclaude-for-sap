@@ -54,7 +54,7 @@ VERIFY_RESULT: OK | FINDINGS
 
 ## Self-check of the skill (known-bad program)
 
-Before a release of this skill, and after changes to `pt-lib.mjs`, run it once on a known-bad sample in `$TMP` (`ZSC4SAP_PT_*` names): a program whose open-item condition is wrong (`>=` instead of `>`) with a spec that says `>`. In this self-check run Step 8 even though a case is red (the one exception to Step 8's green-run rule). Expected outcome: `PROGRAM_DEFECT` on the boundary case, mutants killed, tamper caught. A `PASS` there means the skill is broken. The unit tests (`tests/validation/program-test.test.ts`) cover the same logic offline.
+Before a release of this skill, and after changes to `pt-lib.mjs`, run it once on a known-bad sample in `$TMP` (`ZSC4SAP_PT_*` names): a program whose open-item condition is wrong (`>=` instead of `>`) with a spec that says `>`. Expected outcome: `PROGRAM_DEFECT` on the boundary case, mutants killed, tamper caught. A `PASS` there means the skill is broken. The unit tests (`tests/validation/program-test.test.ts`) cover the same logic offline.
 
 ## Report (user's language)
 
@@ -67,5 +67,3 @@ Read: EKKO 12 rows, EKPO 31 rows (QA, masked: ERNAM) · DEV writes: $TMP ZMMR001
 …
 Delete the 5 $TMP test programs? (each delete is confirmed separately)
 ```
-
-Name only what this run did: when Step 8 was skipped (a red run), write `Mutants / tamper not run (a case failed)`, and list and offer to delete only the `$TMP` programs that were created.

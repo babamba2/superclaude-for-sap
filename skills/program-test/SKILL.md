@@ -38,7 +38,7 @@ Runs the program's real code on DEV against realistic rows, so the developer kno
 |---|---|
 | Data source | `dev` (default, the connected DEV system, no destination) · `qa` · `prd` — chosen per run. QA / PRD rows come only through `GetRemoteTableContents` with the destination in the profile `config.json` → `testDataSources` ([`data-sources.md`](data-sources.md)). Missing destination blocks only that choice; the skill never creates SM59 entries |
 | Where code runs | DEV only, in `$TMP` harness programs (`<PROG>_PT`, mutants `_M1…_M3`, tamper `_TX`). No transport, no SAP standard object, the program under test untouched |
-| Order | cases → expected → data plan → reads → freeze → harness → run → mutants + tamper (green runs) → verdict. Expected values are written **before** any code runs and frozen by hash |
+| Order | cases → expected → data plan → reads → freeze → harness → run → mutants + tamper → verdict. Expected values are written **before** any code runs and frozen by hash |
 | Personal data | Every read during a run carries `mask` (the run's salt): the MCP server masks personal fields default-deny before the answer leaves it, and the read gate (`pt-gate.mjs`) denies a read without it. Personal / credential tables refused; tokens are HMAC under a key only the MCP server holds; the capture hook saves only server-masked rows ([`data-sources.md`](data-sources.md) § Masking) |
 | Row caps | Default 20 per table, max 200; only the fields the logic reads; QA needs a WHERE on key / indexed fields |
 | Production | The user's choice per run (`MASKING_RELEASE_PINNED` is true since the MCP masking release, sc4sap 0.6.70). Guards: `testDataSources.prd` must be set (else exit 5); the gate lets PRD reads through only after one masked probe read in the same run proved the server masks (an older server ignores `mask`), and only through the run's own destination; unmasked answers are never saved; the plan rules apply (fields, WHERE, ≤ 200 rows, refused tables). Every PRD table read is its own confirmation (dest, table, fields, WHERE, cap shown); the `GetRemoteTableContents` permission prompt is never pre-approved |
@@ -76,9 +76,9 @@ Blocklist denials are final — drop the table and mark its cases `NOT_TESTABLE`
 
 **Step 6 — Harness** (`▶ phase=6 (harness) · agent=sap-qa-tester · model=Sonnet`). Dispatch `"sc4sap:sap-qa-tester"` with [`harness.md`](harness.md), `cases.json`, `expected.json`, the double kind per case, the release (`config.json`), and the VALUE rows from `<PT> abap-rows --run <run> --table <T>`. It returns `test-class.abap` only (no SAP writes). Write it to `<run>/`, then `<PT> harness --run <run>` (lint: every case method, value assertions with the frozen expected literals, HARMLESS, no DB writes, no unmasked values). Lint problems → back to the same agent with the list.
 
-**Step 7 — Run.** Main thread, once per run first: `SearchObject` for each of the five names (`init` printed them) — any hit means the name is taken: stop and report, never update or activate a program this run did not create (on the web the server enforces it). Then: `CreateProgram` (`$TMP`) + `UpdateProgram` with `source_file` = the absolute path of `<run>/harness/<PROG>_PT.abap` (never read or retype it; only if the server refuses the path or does not know `source_file`, send the **exact** text as `source_code` and say so once) → `ActivateObjects` → `RunUnitTest` (`container_type: PROG`; S/4 then `GetUnitTestStatus` / `GetUnitTestResult`). Activation error → the error goes back to Step 6 (test class only).
+**Step 7 — Run.** Main thread, once per run first: `SearchObject` for each of the five names (`init` printed them) — any hit means the name is taken: stop and report, never update or activate a program this run did not create (on the web the server enforces it). Then: `CreateProgram` (`$TMP`) + `UpdateProgram` with the **exact** text of `<run>/harness/<PROG>_PT.abap` → `ActivateObjects` → `RunUnitTest` (`container_type: PROG`; S/4 then `GetUnitTestStatus` / `GetUnitTestResult`). Activation error → the error goes back to Step 6 (test class only).
 
-**Step 8 — Test the test.** Only when Step 7 returned a result with every testable case's method green and no failure outside the methods; otherwise go straight to Step 9 (the verdict does not use mutants then). Never skip it on a green run. `<PT> mutants --run <run>` writes up to 3 mutants (a flipped condition on a cited line) and one tamper copy (one expected literal changed). Upload, activate and run each exactly like Step 7. Exit 1 (no condition line cited, no literal found) → back to Step 2 for the cited lines.
+**Step 8 — Test the test.** `<PT> mutants --run <run>` writes up to 3 mutants (a flipped condition on a cited line) and one tamper copy (one expected literal changed). Upload, activate and run each exactly like Step 7. Exit 1 (no condition line cited, no literal found) → back to Step 2 for the cited lines.
 
 **Step 9 — Verdict + loop.** `<PT> verdict --run <run>` → `pt-receipt.json`, `report.md`, exit code. Then follow [`verification-loop.md`](verification-loop.md): fix the test and repeat Steps 6–9, or stop. ≤ 5 rounds.
 
@@ -98,7 +98,7 @@ A web run sends the form values as lines (`Program name:`, `Data source: DEV|QA|
 | 3, 10 critic | Opus | Sonnet, effort medium |
 | 6 qa-tester | Sonnet | Sonnet (first round), Haiku, effort low for lint-only repair rounds |
 
-Never skipped in eco: coverage review, freeze, mutants and tamper on every green run, the independent check, masking (server-side, every read), the production probe and per-table confirmation.
+Never skipped in eco: coverage review, freeze, mutants, tamper, the independent check, masking (server-side, every read), the production probe and per-table confirmation.
 </Eco>
 
 <MCP_Tools_Used>
