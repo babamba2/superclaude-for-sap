@@ -1,0 +1,18 @@
+{
+  "cli_version": "0.5.5",
+  "checkpoint_id": "7c7d5a7c6081",
+  "session_id": "2f6e2796-6aa2-4c70-aabb-e6608e5fec80",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-10T08:21:20.1636585Z",
+  "checkpoints_count": 0,
+  "files_touched": null,
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-5",
+  "token_usage": {
+    "input_tokens": 164,
+    "cache_creation_tokens": 236525,
+    "cache_read_tokens": 11722884,
+    "output_tokens": 51391,
+    "api_call_count": 65
+  }
+}
