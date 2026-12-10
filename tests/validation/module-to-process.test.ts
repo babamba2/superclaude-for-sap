@@ -20,7 +20,7 @@ import { extractTexts, applyTexts } from '../../scripts/process/companion.mjs';
 // @ts-expect-error — plain .mjs script, no type declarations
 import { zipFiles } from '../../scripts/spec/xlsx-zip.mjs';
 // @ts-expect-error — plain .mjs script, no type declarations
-import { checkModel, coverageCheck, normalizeModel, rollup, interfaceIndex, conversionIndex } from '../../scripts/process/process-model.mjs';
+import { checkModel, normalizeModel, rollup, interfaceIndex, conversionIndex } from '../../scripts/process/process-model.mjs';
 // @ts-expect-error — plain .mjs script, no type declarations
 import { crossMenu, applyToModel } from '../../scripts/process/area-menu.mjs';
 import { supplementModel } from '../../scripts/process/supplement-model.mjs';
@@ -293,32 +293,6 @@ describe('process model', () => {
     expect(errors.join('\n')).toMatch(/parent 2 must come before/);
     expect(errors.join('\n')).toMatch(/owner "nobody"/);
     expect(warnings.join('\n')).toMatch(/rules\[0\] has no source/);
-  });
-  it('coverageCheck lists uncovered entries and thin custom sheets without truncating', () => {
-    const attach = {
-      entries: [
-        { id: 'TRAN:ME51N', name: 'ME51N', type: 'TRAN' },
-        { id: 'PROG:ZPT_PR_BATCH', name: 'ZPT_PR_BATCH', type: 'PROG' },
-        { id: 'TRAN:ZPT_PR_BATCH', name: 'ZPT_PR_BATCH', type: 'TRAN' },
-        { id: 'TRAN:ZGONE', name: 'ZGONE', type: 'TRAN' },
-        { id: 'TRAN:ZDROP', name: 'ZDROP', type: 'TRAN' },
-        { id: 'TRAN:ZUNPL', name: 'ZUNPL', type: 'TRAN' },
-      ],
-      excluded: ['ZDROP'],
-    };
-    const c = coverageCheck(MODEL, attach, { unplaced: [{ entry: 'TRAN:ZUNPL', reason: 'x' }] });
-    // a TCode found only among objects does not count as covered
-    expect(c.missingEntries).toEqual(['ZPT_PR_BATCH', 'ZGONE']);
-    expect(c.openQuestions).toEqual(normalizeModel(MODEL).openQuestions);
-    expect(c.openQuestions).toHaveLength(c.counts.openQuestions);
-    expect(c.counts.l4).toBe(MODEL.rows.filter((r: any) => r.level === 4).length);
-    const thin = JSON.parse(JSON.stringify(MODEL));
-    const row = thin.rows.find((r: any) => r.code === '1.1.1.2');
-    row.kind = 'cbo';
-    row.task = { rules: [], steps: [] };
-    expect(coverageCheck(thin).thinSheets).toContain('1.1.1.2');
-    row.task = { tbd: ['Task sheet not generated'] };
-    expect(coverageCheck(thin).thinSheets).not.toContain('1.1.1.2');
   });
   it('rolls up tasks and objects per L2 and gathers appendix lists', () => {
     const m = normalizeModel(MODEL);

@@ -7,7 +7,6 @@
 //   _src/<MODULE>-process-v<ver>-<lang>.process.json   the model it was built from
 //   <MODULE>-process-<lang>.history.json       revision history (one entry per version)
 // --check only runs checkModel() and prints errors / warnings (exit 1 on errors).
-// --check --attach <attach.json> [--step4 <step4.json>] adds coverageCheck() (Step 9): gaps are listed only; an attach file without entries is an error (exit 1).
 //
 // Page: cover · revision history · module overview (scope, L1/L2 cards) · BPH table
 // (filter, collapse) · process details (L2 > L3 headings, one task sheet per L4) ·
@@ -20,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { renderFlowchartSVG } from '../spec/screen-image-renderer.mjs';
 import { resolveArtifactBase } from '../lib/profile-resolve.mjs';
 import {
-  anchorId, checkModel, coverageCheck, childrenOf, conversionIndex, interfaceIndex, laneOf, normalizeModel, rollup, systemOf,
+  anchorId, checkModel, childrenOf, conversionIndex, interfaceIndex, laneOf, normalizeModel, rollup, systemOf,
 } from './process-model.mjs';
 import { labelsFor, SCRIPT, STYLE } from './process-page.mjs';
 import { EDITOR_SCRIPT, EDITOR_STYLE, editorLabels } from './process-editor.mjs';
@@ -405,7 +404,7 @@ if (process.argv[1] && resolve(process.argv[1]) === thisFile && process.argv[2] 
   }
 } else if (process.argv[1] && resolve(process.argv[1]) === thisFile) {
   const args = process.argv.slice(2);
-  const modelPath = args.find(a => !a.startsWith('--') && !['--out-dir', '--as-version', '--attach', '--step4'].includes(args[args.indexOf(a) - 1]));
+  const modelPath = args.find(a => !a.startsWith('--') && !['--out-dir', '--as-version'].includes(args[args.indexOf(a) - 1]));
   const oi = args.indexOf('--out-dir');
   const outDir = oi >= 0 ? args[oi + 1] : undefined;
   if (!modelPath) {
@@ -414,16 +413,7 @@ if (process.argv[1] && resolve(process.argv[1]) === thisFile && process.argv[2] 
   }
   try {
     if (args.includes('--check')) {
-      const json = (p) => JSON.parse(readFileSync(p, 'utf8'));
-      const opt = (flag) => (args.includes(flag) ? json(args[args.indexOf(flag) + 1]) : null);
-      const model = json(modelPath);
-      const res = checkModel(model);
-      if (args.includes('--attach')) {
-        const attach = opt('--attach');
-        // a wrong or empty attach file must not read as 'nothing missing'
-        if (!Array.isArray(attach?.entries) || !attach.entries.length) res.errors.push('--attach file has no entries[] — wrong file?');
-        else res.coverage = coverageCheck(model, attach, opt('--step4'));
-      }
+      const res = checkModel(JSON.parse(readFileSync(modelPath, 'utf8')));
       console.log(JSON.stringify(res, null, 2));
       process.exit(res.errors.length ? 1 : 0);
     }
