@@ -1,0 +1,10 @@
+<pasted_content id="48fd">
+
+OData 작업은 여기까지 마무리됐고, 커밋은 아직 안 했어요.
+
+- 적용: Claude Code를 다시 시작하면 이 세션 도구에도 새 코드가 올라와요.
+- 미시험 쓰기: 함수 모듈·include 저장, 화면, GUI 상태, 텍스트, 도메인 외 DDIC, 삭제예요.
+- 남은 시험 객체: 두 시스템 $TMP의 ZSC4SAP_ODT01, ZSC4SAP_ODT_DOM과 S4-DEV $TMP의 ZSC4SAP_ODT_V, ZSC4SAP_ODT_SD, ZSC4SAP_ODT_R_T000, ZSC4SAP_ODT_SB예요. 삭제는 말씀 주시면 해요.
+- HKT-DEV: ZMCP_ADT_DISPATCH 변경이 HKDK9A2PLR에 들어 있어요. 이 요청을 릴리스하면 QA로 넘어가요.
+- S4-DEV: 같은 변경이 S4HK904224에 있어요.
+</pasted_content id="48fd">
