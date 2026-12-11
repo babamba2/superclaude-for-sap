@@ -15,13 +15,19 @@
  *
  * Outside a run the hook allows everything. Inside a run it fails closed: an unreadable
  * marker or state, or an error while deciding, denies the read.
+ *
+ * A run stays active until `pt.mjs close` — it never expires on its own, so an abandoned run
+ * still masks (conservative). Every refusal names the run's date and the command that closes it.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { projectRoot } from '../evidence/lib.mjs';
 import { readStdin } from '../lib/stdin.mjs';
-import { activePath } from './pt-capture.mjs';
+import { activePath, serverMaskingProven } from './pt-capture.mjs';
+
+export { serverMaskingProven };
 
 const DATA_TOOLS = new Set(['GetTableContents', 'GetSqlQuery', 'GetRemoteTableContents']);
 const NAMESPACES = ['mcp__plugin_sc4sap_sap__', 'mcp__mcp-abap-adt__'];
@@ -35,20 +41,15 @@ function readJson(file) {
   }
 }
 
-/** Whether this run has already seen a server-masked read for its salt. */
-export function serverMaskingProven(runDir) {
-  const file = join(runDir, 'capture.jsonl');
-  if (!existsSync(file)) return false;
-  return readFileSync(file, 'utf-8')
-    .split(/\r?\n/)
-    .some((line) => {
-      try {
-        const l = JSON.parse(line);
-        return l.kind === 'data' && l.server_masked === true && !l.error;
-      } catch {
-        return false;
-      }
-    });
+/**
+ * Tail of every refusal: which run holds the gate, since when, and how to end it. The user decides
+ * — closing a run that is still going would let its reads through unmasked.
+ */
+function closeHint(root, active, state) {
+  const when = String(state?.created_at || '').slice(0, 10) || String(active?.run_dir || '').match(/(\d{4})(\d\d)(\d\d)-\d{6}/)?.slice(1).join('-') || 'unknown date';
+  const what = [state?.program || active?.program, state?.source || active?.source].filter(Boolean).join(', ');
+  const slash = (p) => String(p).replace(/\\/g, '/');
+  return ` [program-test run${what ? ` ${what}` : ''} started ${when} is still open. Closing it is the user's decision: the assistant must ask the user before running this, and only for a finished or abandoned run: node "${slash(fileURLToPath(new URL('./pt.mjs', import.meta.url)))}" close --root "${slash(root)}"]`;
 }
 
 /**
@@ -56,6 +57,12 @@ export function serverMaskingProven(runDir) {
  * @param {{tool_name?: string, tool_input?: object, cwd?: string}} payload
  */
 export function gate(payload) {
+  let hint = '';
+  const why = decide(payload, (h) => (hint = h));
+  return why && why + hint;
+}
+
+function decide(payload, setHint) {
   const ns = NAMESPACES.find((n) => String(payload?.tool_name || '').startsWith(n));
   if (!ns) return null;
   const tool = payload.tool_name.slice(ns.length);
@@ -65,10 +72,12 @@ export function gate(payload) {
   if (!existsSync(marker)) return null;
   // From here a run is active: anything unreadable denies (fail closed).
   const active = readJson(marker);
+  setHint(closeHint(root, active, null));
   if (!active?.run_dir) return 'program-test run marker unreadable — reads are denied until the run is closed (pt.mjs close) or repaired';
   if (!existsSync(active.run_dir)) return null; // marker of a deleted run folder: no run
   const state = readJson(join(active.run_dir, 'state.json'));
   if (!state?.salt) return 'program-test run state unreadable — reads are denied while the run is active';
+  setHint(closeHint(root, active, state));
   const input = payload.tool_input || {};
   const mask = input.mask && typeof input.mask === 'object' ? input.mask : null;
   const want = { salt: state.salt, extra_fields: state.mask_extra || [] };
