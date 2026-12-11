@@ -253,7 +253,8 @@ switch (cmd) {
     process.exit(exitCode(result.verdict));
   }
   case 'close': {
-    const d = arg('--run') ? runDir() : null;
+    // an empty --run (unset variable) is a usage error, never "close whatever is open"
+    const d = flag('--run') ? runDir() : null;
     // a run under --base lies outside the project: the root saved at init finds its marker
     const root = projectRoot(arg('--root') || (d ? stateOf(d)?.root || d : undefined));
     const marker = activePath(root);
