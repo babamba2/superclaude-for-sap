@@ -22,6 +22,7 @@
    - "blocklist" — step through only the `MCP_BLOCKLIST_*` / `MCP_ALLOW_TABLE` group
    - "connection" — step through `SAP_*` credentials only
    - "rfc" — step through `SAP_RFC_BACKEND` + the backend-specific block (`SAP_RFC_ODATA_*` when backend = `odata` (default); only `SAP_RFC_BACKEND` offered when `soap`)
+   - "source" — `SAP_SOURCE_BACKEND`, only through the flow in source-backend.md
    - "industry" — shortcut into industry-selection.md flow
    - "modules" — edit `SAP_ACTIVE_MODULES` (comma-separated from `FI,CO,MM,SD,PP,PM,QM,WM,HCM,PS,TR,TM,BW,Ariba`). Show checkbox-style list with current active set highlighted; accept multi-select add/remove. Cross-module implications listed in `common/active-modules.md` are hinted per change (e.g., "activating PS will add WBS integration hints to MM/SD CBOs").
    - "dispatch" / "model" — shortcut into the model-dispatch.md flow (edits `~/.sc4sap/preferences.json`, not `sap.env`)
@@ -33,6 +34,7 @@
    - Show allowed values / format (see `<Managed_Keys>` + `<Validation>` in SKILL.md).
    - Ask for the new value. Accept `-` or empty input to leave unchanged; accept `unset` / `remove` / `comment` to comment the line out with `# ` prefix.
    - Validate per `<Validation>`. If invalid, reject and re-prompt.
+   - `SAP_SOURCE_BACKEND=odata` additionally needs the confirmation in source-backend.md (also under "all").
 
 7. **Preview diff** — show a Before/After block of only the lines that will change. Mask secret values in both columns.
 

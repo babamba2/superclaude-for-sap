@@ -134,6 +134,45 @@ FUNCTION zmcp_adt_ddic_tabl
           ev_result  = |\{"saved":true,"state":"I","name":"{ lv_name }"\}|.
 
         WHEN 'DELETE'.
+*         never drop data silently: no append structure (it removes columns
+*         of the base table) and no table with rows in any client
+          DATA: lv_class TYPE dd02l-tabclass,
+                lr_row   TYPE REF TO data.
+          FIELD-SYMBOLS <ls_row> TYPE any.
+
+          SELECT tabclass FROM dd02l INTO lv_class UP TO 1 ROWS
+            WHERE tabname = lv_name AND tabclass = 'APPEND'
+            ORDER BY PRIMARY KEY.
+          ENDSELECT.
+          IF sy-subrc = 0.
+            ev_subrc   = 8.
+            ev_message = |{ lv_name } is an append structure: delete it in SE11|.
+            RETURN.
+          ENDIF.
+
+          SELECT tabclass FROM dd02l INTO lv_class UP TO 1 ROWS
+            WHERE tabname = lv_name AND as4local = 'A'
+            ORDER BY PRIMARY KEY.
+          ENDSELECT.
+          IF sy-subrc = 0 AND ( lv_class = 'TRANSP' OR lv_class = 'CLUSTER'
+                                OR lv_class = 'POOL' ).
+            TRY.
+                CREATE DATA lr_row TYPE (lv_name).
+                ASSIGN lr_row->* TO <ls_row>.
+                SELECT * INTO <ls_row> FROM (lv_name) CLIENT SPECIFIED UP TO 1 ROWS.
+                ENDSELECT.
+                IF sy-subrc = 0.
+                  ev_subrc   = 8.
+                  ev_message = |Table { lv_name } has rows: not deleted|.
+                  RETURN.
+                ENDIF.
+              CATCH cx_root.
+                ev_subrc   = 8.
+                ev_message = |Rows of { lv_name } could not be checked: not deleted|.
+                RETURN.
+            ENDTRY.
+          ENDIF.
+
           CALL FUNCTION 'RS_DD_DELETE_OBJ'
             EXPORTING
               no_ask               = 'X'

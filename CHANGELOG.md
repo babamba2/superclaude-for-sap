@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added
+
+- **OData source backend, experimental** (`SAP_SOURCE_BACKEND=odata`, `common/source-backend-rule.md`): SAP-side function modules, a dispatcher branch, the install guide and the profile setting, for systems where ADT is banned. ADT stays the default. Verified and untested write paths are listed in the rule file.
+- MCP pin `cc186ab` → `2fb1c9b` (4.17.0): the `SAP_SOURCE_BACKEND` setting.
+
+### Changed
+
+- **Transport rule: target system.** A request for an object of a transportable package must pass `target_system`; without it the request can be local and the save fails with "Operation terminated" (`common/transport-client-rule.md`).
+
 ## [1.2.0] — 2026-12-09
 
 Transport requests changed through MCP on systems whose ADT cannot. Needs MCP **4.16.0** at `cc186ab` (pin below).

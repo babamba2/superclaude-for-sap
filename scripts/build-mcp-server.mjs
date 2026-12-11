@@ -38,8 +38,9 @@ const LAUNCHER = resolve(VENDOR_DIR, 'dist', 'server', 'launcher.js');
 // $batch for long calls, CreateProgram error text); then row counts on older
 // releases and of remote tables, and the view base tables under the blocklist;
 // then UpdateTransport and the CreateTransport fallback through ZMCP_CTS_MANAGE.
+// Then 4.17.0: the experimental OData source backend (SAP_SOURCE_BACKEND).
 // On origin main.
-const DEFAULT_PINNED_SHA = 'cc186ab0a4a54675ef4ce684ece44426d74c2733';
+const DEFAULT_PINNED_SHA = '2fb1c9b4fad1831d275d2686ce4be10ab15faa35';
 // Env override for maintainers / CI testing an unreleased vendor commit. Must
 // be a 40-hex SHA; anything else is rejected so the override cannot be an
 // accidental branch name like "main".

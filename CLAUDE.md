@@ -22,6 +22,7 @@ This file is the **index** of development rules — NOT a payload to preload. De
 | Customization lookup protocol (existing Z*/Y* BAdI impl, CMOD, form-exits, appends — mandatory before recommending new enhancements/extensions) | [`common/customization-lookup.md`](common/customization-lookup.md) |
 | Data extraction policy (blocklist rule, `acknowledge_risk` hard rule, refusal template) | [`common/data-extraction-policy.md`](common/data-extraction-policy.md) |
 | Transport client rule (every `CreateTransport` must receive explicit `client` from `.sc4sap/sap.env` SAP_CLIENT — never an implicit default) | [`common/transport-client-rule.md`](common/transport-client-rule.md) |
+| Source backend (`SAP_SOURCE_BACKEND` `adt` default / `odata` experimental, reads and writes — ADT first, OData only when ADT is banned; set by a person per profile, never switched on 401 / 403) | [`common/source-backend-rule.md`](common/source-backend-rule.md) |
 | Blocklist (per-category table lists) | [`exceptions/table_exception.md`](exceptions/table_exception.md) (index) + `exceptions/*.md` section files |
 | Industry business-context references (14 industries) | [`industry/README.md`](industry/README.md) + `industry/*.md` |
 | Country / localization references (16 countries + EU common) | [`country/README.md`](country/README.md) + `country/*.md` |

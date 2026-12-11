@@ -94,6 +94,7 @@ Full spec: see [`../trust-session/SKILL.md`](../trust-session/SKILL.md).
 - `customization-auto-generation.md` — customer Z*/Y* enhancement + extension extraction. Read when the first arg is `customizations` (also `cust` / `enhancements`) or when running wizard step 11b.
 - `rfc-backend-selection.md` — Step 4bis RFC backend selection (odata / soap). Writes `SAP_RFC_*` to the ACTIVE PROFILE env, never to the project folder.
 - `odata-classes-install.md` — Step 9c OData backend classes install (DEV tier only).
+- `odata-source-install.md` — OPTIONAL, experimental: SAP side of the OData source backend (`SAP_SOURCE_BACKEND=odata`). Not part of the default wizard; read only when the user asks for it.
 - `hud-statusline.md` — HUD status line spec. HUD reads `<project>/.sc4sap/active-profile.txt` + profile env to render alias + tier badge.
 - **External references**: [`../../docs/multi-profile-design.md`](../../docs/multi-profile-design.md), [`../../docs/multi-profile-setup-gap.md`](../../docs/multi-profile-setup-gap.md), [`../../common/multi-profile-artifact-resolution.md`](../../common/multi-profile-artifact-resolution.md), [`../sap-option/migration.md`](../sap-option/migration.md), [`../sap-option/profile-management.md`](../sap-option/profile-management.md).
 

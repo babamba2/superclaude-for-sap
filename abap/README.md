@@ -278,3 +278,16 @@ Refused (nothing changed): a client that is not a development client (T000-CCCAT
 3. Test: `CreateTransport` (expect a new request of the connected user, read back), `UpdateTransport` with one object and a new description, a refused call on a released request and on one of another user, then change the owner of a test request. Check the request in SE09 / SE10. The `S_TRANSPRT` values (`TTYPE`, `ACTVT`) and the local-target behaviour are desk-checked only: test a CHANGE and a `LOCAL` create on the first system and fix the guard if it refuses a user who may change requests.
 
 Until step 2 is done the tools answer with an install hint (`Unknown action: CTS_MANAGE`).
+
+## ZMCP_ADT_SOURCE + dispatcher action SOURCE (OData source backend, experimental)
+
+Source access for profiles with `SAP_SOURCE_BACKEND=odata`: reads, search, save / activate, DDIC writes and (S/4HANA only) CDS writes. Run live: program, include and function module save / activate / re-activate, DDIC create, domain / data element update, text element, GUI status and screen create and small changes (screen description, status note, text) (ECC and S/4HANA, `$TMP` only), DDLS / DDLX / SRVD / BDEF create / update / activate and SRVB create / activate / read, V4 publish / unpublish (S/4HANA). DDIC (domain, data element, structure, table, table type), screen, GUI status and text element delete (`$TMP`) and transport-recorded writes (S/4HANA) were run; transport-recorded writes on ECC and recorded deletes are untested; CDS sources have no pre-save syntax check. Optional, development systems only, not part of the default setup.
+
+| Function group | FMs (source) |
+|---|---|
+| `ZMCP_ADT_SRC` | `ZMCP_ADT_SOURCE` (`zmcp_adt_source_ecc.abap`), `ZMCP_ADT_SOURCE_WRITE` (`zmcp_adt_source_write_ecc.abap`), `ZMCP_ADT_SOURCE_DIAG` (`zmcp_adt_source_diag.abap`); S/4HANA only: `ZMCP_ADT_SOURCE_WRITE_CDS` (`zmcp_adt_source_write_cds.abap`) |
+| `ZMCP_ADT_DDIC` (S/4HANA only) | the nine `zmcp_adt_ddic_*_ecc.abap` FMs and `ZMCP_ADT_DDIC_ROUTE` (`zmcp_adt_ddic_route.abap`) |
+
+Dispatcher branch: `zmcp_adt_dispatch_source_branch.abap` (already in `zmcp_adt_dispatch_ecc.abap`). `GetSqlQuery` / `GetTableContents` are refused on S/4HANA (on ECC they still read through `TABLE_READ`); unit test run, CDS / RAP writes and behavior definition / service binding reads on ECC, service binding update, OData V2 binding publish, and table / structure update stay ADT-only. Install steps: `skills/setup/odata-source-install.md`.
+
+On ECC, the updated `ZMCP_ADT_DDIC_TABL` also changes `DeleteTable` in the default `adt` mode: append structures and tables that hold rows are refused.

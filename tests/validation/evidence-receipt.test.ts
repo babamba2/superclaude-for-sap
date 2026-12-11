@@ -176,6 +176,11 @@ describe('hooks end to end', () => {
     expect(decide({ tool_name: 'Write', tool_input: { file_path: '/other/receipt.json' } })).toBeNull();
     expect(decide({ tool_name: 'Bash', tool_input: { command: 'node "C:/x/scripts/evidence/build-receipt.mjs" ZMMR0010 --also ZCL_A' } })).toBeNull();
     expect(decide({ tool_name: 'Read', tool_input: { file_path: '/p/.sc4sap/evidence/ledger.jsonl' } })).toBeNull();
+    // a sibling folder that only starts with ".sc4sap" (the standalone app's workspace) is not the sc4sap home
+    const cli = 'node "C:/x/bin/sc4sap-cli.cjs" call GetSession --args \'{}\'';
+    expect(decide({ tool_name: 'Bash', tool_input: { command: `cd "C:/Users/u/.sc4sap-app-hanta/workspace" && ${cli}` } })).toBeNull();
+    expect(decide({ tool_name: 'Bash', tool_input: { command: 'cd "C:/Users/u/.sc4sap" && ls' } })).toBeTruthy();
+    expect(decide({ tool_name: 'Bash', tool_input: { command: 'cd ~/.sc4sap/profiles && ls' } })).toBeTruthy();
     const out = JSON.parse(run('guard.mjs', { tool_name: 'Write', tool_input: { file_path: '/p/.sc4sap/evidence/x' } }).stdout);
     expect(out.hookSpecificOutput.permissionDecision).toBe('deny');
   });
