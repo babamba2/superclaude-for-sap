@@ -34,6 +34,7 @@ Every response triggered by this skill MUST begin with `[Model: <main-model> · 
 - User says "screen theme", "mockup theme", "signature theme", "pink theme", "화면 테마", "시그니처 테마" — route to the **Screen theme** flow (see `<Screen_Theme>`), which edits the profile `config.json` → `screenTheme`, not `sap.env`.
 - User says "remote destination", "remote read destinations", "saved RFC destinations" — route to the **Remote destinations** flow (see `<Remote_Destinations>`), which edits `config.json` → `remoteDestinations`.
 - User says "test data sources", "QA destination for tests", "production destination for program-test", "테스트 데이터 원천" — route to the **Test data sources** flow in [remote-destinations.md](remote-destinations.md) § Test data sources, which edits `config.json` → `testDataSources`.
+- User says "source backend", "OData source", "ADT is banned", "ADT not allowed" — route to [source-backend.md](source-backend.md) (`SAP_SOURCE_BACKEND`).
 - User says "hud limit", "5h limit", "weekly limit", "extra limit", "usage budget", "configure limit" — route to the **HUD limits** flow (see `<HUD_Limits>`), which edits `~/.claude/settings.json` → `env`, not `sap.env`.
 </Use_When>
 
@@ -45,6 +46,7 @@ Contents (only show rows you could resolve):
 - **System**: `<SID>` · client `<MANDT>` · user `<BNAME>` · lang `<SPRAS>`   *(from `GetSession`)*
 - **Connection**: `<SAP_URL>` · auth `<SAP_AUTH_TYPE>` · type `<SAP_SYSTEM_TYPE>` · version `<SAP_VERSION>` · ABAP `<ABAP_RELEASE>`
 - **RFC backend**: `<SAP_RFC_BACKEND or "odata (default)">` — if `odata` (or unset), append `· <SAP_RFC_ODATA_SERVICE_URL>` (with CSRF TTL = `<SAP_RFC_ODATA_CSRF_TTL_SEC or "600">`s); if `nco`, append `· NCo RFC (sysnr <SAP_NCO_SYSNR or "from SAP_URL">, ADT over <"RFC" when SAP_CONNECTION_TYPE=nco, else "HTTP">)`; if `native` / `gateway` / `zrfc`, append `· removed in MCP 4.10.0 — set odata, soap or nco`
+- **Source backend** (only when set to `odata`): `odata (experimental, ADT blocked) — <reason>` — see [`source-backend.md`](source-backend.md)
 - **Industry**: `<SAP_INDUSTRY or "(not set)">` — drives which `industry/*.md` consultant agents load
 - **Inactive objects**: `<count>` (0 = green, >0 = red)   *(from `GetInactiveObjects`)*
 - **Active transport (pinned)**: `<TRKORR> — <description>` if present in `config.json` → `activeTransport`, else "-"
@@ -90,6 +92,9 @@ RFC backend (optional — selects transport for Screen / GUI Status / Text Eleme
 - `SAP_RFC_BACKEND` — `odata` (default) | `soap` | `nco` (`native` / `gateway` / `zrfc` were removed in MCP 4.10.0); NCo keys `SAP_CONNECTION_TYPE`, `SAP_NCO_*`
 
 Per-backend env blocks (OData knobs) live in [`rfc-managed-keys.md`](rfc-managed-keys.md). Read that file when the user asks to change the RFC backend or edit any `SAP_RFC_*` field.
+
+Source backend (optional, experimental):
+- `SAP_SOURCE_BACKEND` — `adt` (default) | `odata`. ADT first; `odata` only when ADT is banned. Before showing or changing it read [`source-backend.md`](source-backend.md) (confirmation and recorded reason required).
 
 Usage statistics source (optional, ECC — read by the CBO graph step and `GetTcodeUsage`):
 - `SAP_USAGE_RFCDEST` — SM59 destination on THIS system pointing to the QA / PRD system whose ST03N usage counts (a DEV profile only sees developer tests). Site-specific — no default; validate by one `GetTcodeUsage` call with `destination` (success shows the remote SID). Empty / unset → the connected system.

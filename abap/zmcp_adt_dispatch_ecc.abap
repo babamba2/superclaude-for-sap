@@ -56,6 +56,8 @@ FUNCTION zmcp_adt_dispatch
 *                  forwards to ZMCP_MSAG_UPDATE (FORM msag_update)
 * CTS_MANAGE     - create / change a transport request (ADT cannot on BASIS < 7.50),
 *                  forwards to ZMCP_CTS_MANAGE (FORM cts_manage)
+* SOURCE         - source access for the OData source backend,
+*                  forwards to ZMCP_ADT_SOURCE (FORM source_access)
 
   CLEAR: ev_subrc, ev_message, ev_result.
 
@@ -106,6 +108,9 @@ FUNCTION zmcp_adt_dispatch
         WHEN 'CTS_MANAGE'.
           PERFORM cts_manage USING iv_params
                              CHANGING ev_subrc ev_message ev_result.
+        WHEN 'SOURCE'.
+          PERFORM source_access USING iv_params
+                                CHANGING ev_subrc ev_message ev_result.
         WHEN OTHERS.
           ev_subrc = 4.
           ev_message = |Unknown action: { iv_action }|.
@@ -2521,5 +2526,19 @@ FORM cts_manage USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message 
               ev_message = ev_message
               ev_result  = ev_result.
   ev_subrc = lv_subrc.
+  IF ev_result IS INITIAL. ev_result = '{}'. ENDIF.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form SOURCE_ACCESS - read / search ABAP source (ZMCP_ADT_SOURCE)
+*&---------------------------------------------------------------------*
+FORM source_access USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
+  CALL FUNCTION 'ZMCP_ADT_SOURCE'
+    EXPORTING iv_action  = ``
+              iv_params  = iv_params
+    IMPORTING ev_subrc   = ev_subrc
+              ev_message = ev_message
+              ev_result  = ev_result.
   IF ev_result IS INITIAL. ev_result = '{}'. ENDIF.
 ENDFORM.
