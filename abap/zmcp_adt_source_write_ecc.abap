@@ -134,6 +134,9 @@ FUNCTION zmcp_adt_source_write
         lv_sapmsg   TYPE string,
         lv_idx      TYPE i,
         lv_pattern  TYPE string,
+        lv_pending  TYPE string,
+        lv_tpprog   TYPE syrepid,
+        lv_tplang   TYPE sy-langu,
         lv_prog40   TYPE c LENGTH 40,
         lv_lang     TYPE sy-langu,
         lx_root     TYPE REF TO cx_root.
@@ -151,6 +154,7 @@ FUNCTION zmcp_adt_source_write
 *       ---------------- which objects, read or write ------------------
         CASE lv_op.
           WHEN 'SAVE'.
+            CLEAR ls_in-objects.
             ls_obj-type = ls_in-type.
             ls_obj-name = ls_in-name.
             APPEND ls_obj TO ls_in-objects.
@@ -762,6 +766,31 @@ FUNCTION zmcp_adt_source_write
                 ENDIF.
               ENDIF.
             ENDLOOP.
+*           inactive includes of a requested program that nobody named:
+*           the answer must not read as if the whole program were active
+            CLEAR lv_pending.
+            LOOP AT lt_target INTO ls_target WHERE type = 'PROG'.
+              LOOP AT lt_dw INTO ls_dw WHERE uname = sy-uname AND object = 'REPS'.
+                lv_name = ls_dw-obj_name.
+                READ TABLE lt_target TRANSPORTING NO FIELDS WITH KEY name = lv_name.
+                IF sy-subrc = 0.
+                  CONTINUE.
+                ENDIF.
+                SELECT SINGLE master FROM d010inc INTO lv_master
+                  WHERE master = ls_target-name AND include = lv_name.
+                IF sy-subrc = 0.
+                  IF lv_pending IS NOT INITIAL.
+                    lv_pending = |{ lv_pending }, |.
+                  ENDIF.
+                  lv_pending = |{ lv_pending }{ lv_name }|.
+                ENDIF.
+              ENDLOOP.
+            ENDLOOP.
+            IF lt_act IS INITIAL AND lv_pending IS NOT INITIAL.
+              ev_subrc = 8.
+              ev_message = |Nothing activated. Inactive includes of the program: { lv_pending }. Activate them as PROG/I|.
+              EXIT.
+            ENDIF.
             IF lt_act IS INITIAL.
               ls_out-activated = abap_true.
               ev_message = 'Nothing inactive: the objects are already active'.
@@ -797,6 +826,9 @@ FUNCTION zmcp_adt_source_write
             IF lv_idx = 0 AND ls_out-objects IS INITIAL.
               ls_out-activated = abap_true.
               ev_message = 'Activated'.
+              IF lv_pending IS NOT INITIAL.
+                ev_message = |Activated. Still inactive, not requested: { lv_pending }|.
+              ENDIF.
               EXIT.
             ENDIF.
             ev_subrc = 8.
@@ -905,16 +937,32 @@ FUNCTION zmcp_adt_source_write
                     ev_message = lv_sapmsg
                     ev_result  = lv_work.
               WHEN 'TEXT'.
-                CALL FUNCTION 'ZMCP_ADT_TEXTPOOL'
-                  EXPORTING
-                    iv_action        = `READ`
-                    iv_program       = CONV string( ls_target-name )
-                    iv_language      = ls_in-language
-                    iv_textpool_json = ``
-                  IMPORTING
-                    ev_subrc         = lv_idx
-                    ev_message       = lv_sapmsg
-                    ev_result        = lv_work.
+                lv_tplang = lv_lang.
+*               installed helpers differ: STRING or SYREPID / SYLANGU parameters
+                lv_tpprog = ls_target-name.
+                TRY.
+                    CALL FUNCTION 'ZMCP_ADT_TEXTPOOL'
+                      EXPORTING
+                        iv_action        = `READ`
+                        iv_program       = CONV string( ls_target-name )
+                        iv_language      = ls_in-language
+                        iv_textpool_json = ``
+                      IMPORTING
+                        ev_subrc         = lv_idx
+                        ev_message       = lv_sapmsg
+                        ev_result        = lv_work.
+                  CATCH cx_sy_dyn_call_illegal_type.
+                    CALL FUNCTION 'ZMCP_ADT_TEXTPOOL'
+                      EXPORTING
+                        iv_action        = `READ`
+                        iv_program       = lv_tpprog
+                        iv_language      = lv_tplang
+                        iv_textpool_json = ``
+                      IMPORTING
+                        ev_subrc         = lv_idx
+                        ev_message       = lv_sapmsg
+                        ev_result        = lv_work.
+                ENDTRY.
               WHEN OTHERS.
                 ev_subrc = 8.
                 ev_message = |SNAPSHOT: unsupported kind { ls_in-kind }|.
@@ -993,16 +1041,35 @@ FUNCTION zmcp_adt_source_write
                 ls_out-korrnum = ls_corr_out-korrnum.
                 ls_out-recorded = abap_true.
               ENDIF.
-              CALL FUNCTION 'ZMCP_ADT_TEXTPOOL'
-                EXPORTING
-                  iv_action        = `WRITE`
-                  iv_program       = CONV string( ls_target-name )
-                  iv_language      = ls_inner-language
-                  iv_textpool_json = ls_inner-textpool_json
-                IMPORTING
-                  ev_subrc         = lv_idx
-                  ev_message       = lv_sapmsg
-                  ev_result        = lv_work.
+              lv_tplang = sy-langu.
+              IF ls_inner-language IS NOT INITIAL.
+                lv_tplang = ls_inner-language(1).
+              ENDIF.
+*             installed helpers differ: STRING or SYREPID / SYLANGU parameters
+              lv_tpprog = ls_target-name.
+              TRY.
+                  CALL FUNCTION 'ZMCP_ADT_TEXTPOOL'
+                    EXPORTING
+                      iv_action        = `WRITE`
+                      iv_program       = CONV string( ls_target-name )
+                      iv_language      = ls_inner-language
+                      iv_textpool_json = ls_inner-textpool_json
+                    IMPORTING
+                      ev_subrc         = lv_idx
+                      ev_message       = lv_sapmsg
+                      ev_result        = lv_work.
+                CATCH cx_sy_dyn_call_illegal_type.
+                  CALL FUNCTION 'ZMCP_ADT_TEXTPOOL'
+                    EXPORTING
+                      iv_action        = `WRITE`
+                      iv_program       = lv_tpprog
+                      iv_language      = lv_tplang
+                      iv_textpool_json = ls_inner-textpool_json
+                    IMPORTING
+                      ev_subrc         = lv_idx
+                      ev_message       = lv_sapmsg
+                      ev_result        = lv_work.
+              ENDTRY.
             ELSE.
               CALL FUNCTION 'ZMCP_ADT_DISPATCH'
                 EXPORTING

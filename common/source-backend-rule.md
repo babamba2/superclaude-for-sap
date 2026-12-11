@@ -23,14 +23,15 @@ Profile key `SAP_SOURCE_BACKEND` = `adt` (default) | `odata`. **Experimental.**
 
 **Writes verified live:**
 - Save and activate a program (ECC and S/4HANA); `GetInactiveObjects` lists leftovers.
-- Create a domain (ECC and S/4HANA).
+- Include and function module save / activate; domain create / update; data element create / update; structure, table and table type create; text element, GUI status and screen create (ECC and S/4HANA, local `$TMP` objects only). On ECC `CreateTable` may need `data_class` `USER`.
+- Activating an include that already has an active version failed on a test program, alone or with its program (ADT failed the same way). Report it; do not claim it is active.
 - S/4HANA only: create / update / activate CDS views (DDLS), metadata extensions (DDLX), service definitions (SRVD) and behavior definitions (BDEF, also read). CDS sources have no pre-save syntax check — a wrong source stays as an inactive version.
 - S/4HANA only: create / activate / read service bindings (SRVB); publish / unpublish for OData V4 bindings only (V2 is refused). No update.
 
 **Writes implemented but NOT yet run on a system. Tell the user before using any of them:**
-- Save / activate includes and function modules.
-- Other DDIC create / delete; update of domains and data elements.
-- Screen, GUI status and text element changes under a program lock.
+- Every delete.
+- Changing an existing screen, GUI status or text element, and bulk text writes.
+- Any write that records a transport request (only `$TMP` was run).
 
 **Table rows (`GetSqlQuery`, `GetTableContents`):** refused on S/4HANA. On ECC (`SAP_VERSION=ECC`) they still return rows through the dispatcher `TABLE_READ`, with its limits (single table, no JOIN / GROUP BY; blocklist applies).
 

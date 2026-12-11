@@ -663,7 +663,6 @@ FUNCTION zmcp_adt_source
         ENDIF.
         SELECT * FROM e070 INTO TABLE lt_e070 UP TO 501 ROWS
           WHERE as4user = lv_user AND strkorr = space
-            AND ( trfunction = 'K' OR trfunction = 'W' )
             AND trstatus IN lr_status
           ORDER BY trkorr DESCENDING.
         IF lines( lt_e070 ) > 500.

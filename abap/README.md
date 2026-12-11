@@ -281,7 +281,7 @@ Until step 2 is done the tools answer with an install hint (`Unknown action: CTS
 
 ## ZMCP_ADT_SOURCE + dispatcher action SOURCE (OData source backend, experimental)
 
-Source access for profiles with `SAP_SOURCE_BACKEND=odata`: reads, search, save / activate, DDIC writes and (S/4HANA only) CDS writes. Run live: program save / activate and domain create (ECC and S/4HANA), DDLS / DDLX / SRVD / BDEF create / update / activate and SRVB create / activate / read, V4 publish / unpublish (S/4HANA). The other write paths are untested; CDS sources have no pre-save syntax check. Optional, development systems only, not part of the default setup.
+Source access for profiles with `SAP_SOURCE_BACKEND=odata`: reads, search, save / activate, DDIC writes and (S/4HANA only) CDS writes. Run live: program, include and function module save / activate (include: first activation only; re-activating an include with an active version failed, as it did over ADT), DDIC create, domain / data element update, text element, GUI status and screen create (ECC and S/4HANA, `$TMP` only), DDLS / DDLX / SRVD / BDEF create / update / activate and SRVB create / activate / read, V4 publish / unpublish (S/4HANA). Deletes, changes to existing screens / GUI statuses / text elements and writes recorded on a transport are untested; CDS sources have no pre-save syntax check. Optional, development systems only, not part of the default setup.
 
 | Function group | FMs (source) |
 |---|---|
