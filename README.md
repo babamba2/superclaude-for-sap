@@ -38,7 +38,7 @@ sc4sap is a plugin for Claude Code. It connects Claude to your SAP system.
 - It helps developers, functional consultants, project managers and operations teams.
 - You ask in plain words. Claude reads the system, does the work and shows you the result.
 
-Current plugin version: 1.0.0.
+Current plugin version: 1.3.0.
 
 ## What you can do
 

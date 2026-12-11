@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-11
+
+Experimental OData source backend for systems where ADT is banned. Needs MCP **4.17.0** at `2fb1c9b` (pin below).
+
 ### Added
 
 - **OData source backend, experimental** (`SAP_SOURCE_BACKEND=odata`, `common/source-backend-rule.md`): SAP-side function modules, a dispatcher branch, the install guide and the profile setting, for systems where ADT is banned. ADT stays the default. Verified and untested write paths are listed in the rule file.
@@ -13,6 +17,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 ### Changed
 
 - **Transport rule: target system.** A request for an object of a transportable package must pass `target_system`; without it the request can be local and the save fails with "Operation terminated" (`common/transport-client-rule.md`).
+
+### Fixed
+
+- **Evidence guard:** a folder whose name only starts with the sc4sap home name is no longer treated as the home, so SAP calls from such a workspace are not blocked.
 
 ## [1.2.0] — 2026-12-09
 

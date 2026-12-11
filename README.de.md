@@ -36,7 +36,7 @@
 
 - Unterstützt werden SAP ECC und S/4HANA On-Premise.
 - Es hilft Entwicklern, Fachberatern, PM / PMO und dem Betrieb (SM / AMS / Basis).
-- Sie bitten einfach in normalen Sätzen darum. Version 1.0.0.
+- Sie bitten einfach in normalen Sätzen darum. Version 1.3.0.
 
 ## Was Sie damit tun können (nach Rolle)
 
