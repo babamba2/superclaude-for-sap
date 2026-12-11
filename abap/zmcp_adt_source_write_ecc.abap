@@ -135,6 +135,8 @@ FUNCTION zmcp_adt_source_write
         lv_idx      TYPE i,
         lv_pattern  TYPE string,
         lv_pending  TYPE string,
+        lv_left     TYPE string,
+        lv_retry    TYPE abap_bool,
         lv_tpprog   TYPE syrepid,
         lv_tplang   TYPE sy-langu,
         lv_prog40   TYPE c LENGTH 40,
@@ -422,6 +424,26 @@ FUNCTION zmcp_adt_source_write
                 SELECT SINGLE subc FROM trdir INTO ls_trdir-subc WHERE name = lv_name.
                 IF sy-subrc = 0 AND ls_trdir-subc = 'I'.
                   ls_obj-type = 'PROG/I'.
+*                 the source of a function module is listed under the FM
+                  lv_work = lv_name.
+                  lv_idx = strlen( lv_work ) - 3.
+                  IF lv_idx > 0 AND lv_work+lv_idx(1) = 'U'.
+                    lv_idx = lv_idx + 1.
+                    lv_work = lv_work+lv_idx(2).
+                    SELECT master FROM d010inc INTO lv_master UP TO 1 ROWS
+                      WHERE include = lv_name AND master LIKE 'SAPL%'
+                      ORDER BY PRIMARY KEY.
+                    ENDSELECT.
+                    IF sy-subrc = 0 AND lv_work CO '0123456789'.
+                      lv_number = lv_work.
+                      SELECT SINGLE funcname FROM tfdir INTO ls_target-func
+                        WHERE pname = lv_master AND include = lv_number.
+                      IF sy-subrc = 0.
+                        ls_obj-type = 'FUGR/FF'.
+                        ls_obj-name = ls_target-func.
+                      ENDIF.
+                    ENDIF.
+                  ENDIF.
                 ELSE.
                   ls_obj-type = 'PROG/P'.
                 ENDIF.
@@ -430,6 +452,8 @@ FUNCTION zmcp_adt_source_write
             ENDCASE.
             APPEND ls_obj TO ls_out-objects.
           ENDLOOP.
+          SORT ls_out-objects BY type name.
+          DELETE ADJACENT DUPLICATES FROM ls_out-objects COMPARING type name.
           EXIT.
         ENDIF.
 
@@ -710,7 +734,10 @@ FUNCTION zmcp_adt_source_write
               ls_out-recorded = abap_true.
             ENDIF.
 
-            INSERT REPORT ls_target-name FROM lt_new STATE 'I' KEEPING DIRECTORY ENTRY.
+*           without the entry a first inactive version gets program type 1,
+*           and an include saved that way can no longer be activated
+            SELECT SINGLE * FROM trdir INTO ls_trdir WHERE name = ls_target-name.
+            INSERT REPORT ls_target-name FROM lt_new STATE 'I' DIRECTORY ENTRY ls_trdir.
             IF sy-subrc <> 0.
               ev_subrc = 8.
               ev_message = |INSERT REPORT { ls_target-name } failed; source not saved|.
@@ -720,13 +747,10 @@ FUNCTION zmcp_adt_source_write
               EXIT.
             ENDIF.
             ls_out-saved = abap_true.
-            IF ls_target-type = 'FUNC'.
-              lv_obj_type = 'FUNC'.
-              lv_obj_name = ls_target-func.
-            ELSE.
-              lv_obj_type = 'REPS'.
-              lv_obj_name = ls_target-name.
-            ENDIF.
+*           only the source changed: list the include. A FUNC entry means an
+*           inactive interface, and activating it without one is cancelled
+            lv_obj_type = 'REPS'.
+            lv_obj_name = ls_target-name.
             CALL FUNCTION 'RS_INSERT_INTO_WORKING_AREA'
               EXPORTING
                 object            = lv_obj_type
@@ -811,6 +835,47 @@ FUNCTION zmcp_adt_source_write
                 error_message          = 4
                 OTHERS                 = 3.
             lv_idx = sy-subrc.
+*           a FUNC entry without an inactive interface cancels the call:
+*           activate the include of that FM alone and say so
+            CLEAR: lv_left, lv_retry.
+            IF lv_idx = 2.
+              LOOP AT lt_target INTO ls_target WHERE type = 'FUNC'.
+                READ TABLE lt_act TRANSPORTING NO FIELDS
+                  WITH KEY object = 'REPS' obj_name = ls_target-name.
+                IF sy-subrc <> 0.
+                  CONTINUE.
+                ENDIF.
+                SELECT COUNT(*) FROM fupararef
+                  WHERE funcname = ls_target-func AND r3state = 'I'.
+                IF sy-subrc = 0.
+                  CONTINUE.
+                ENDIF.
+                LOOP AT lt_act INTO ls_dw
+                    WHERE object = 'FUNC' AND obj_name = ls_target-func.
+                  IF lv_left IS NOT INITIAL.
+                    lv_left = |{ lv_left }, |.
+                  ENDIF.
+                  lv_left = |{ lv_left }{ ls_dw-obj_name }|.
+                  DELETE lt_act.
+                  lv_retry = abap_true.
+                ENDLOOP.
+              ENDLOOP.
+              IF lv_retry = abap_true.
+                CALL FUNCTION 'RS_WORKING_OBJECTS_ACTIVATE'
+                  EXPORTING
+                    with_popup             = space
+                    suppress_corr_insert   = abap_true
+                    ui_decoupled           = abap_true
+                  TABLES
+                    objects                = lt_act
+                  EXCEPTIONS
+                    excp_activation_failed = 1
+                    cancelled              = 2
+                    error_message          = 4
+                    OTHERS                 = 3.
+                lv_idx = sy-subrc.
+              ENDIF.
+            ENDIF.
 *           truth comes from the system, not from sy-subrc
             LOOP AT lt_act INTO ls_dw.
               SELECT SINGLE obj_name FROM dwinactiv INTO ls_dw-obj_name
@@ -828,6 +893,9 @@ FUNCTION zmcp_adt_source_write
               ev_message = 'Activated'.
               IF lv_pending IS NOT INITIAL.
                 ev_message = |Activated. Still inactive, not requested: { lv_pending }|.
+              ENDIF.
+              IF lv_left IS NOT INITIAL.
+                ev_message = |{ ev_message }. The interface entry of { lv_left } stays in the inactive list: check it in SE37|.
               ENDIF.
               EXIT.
             ENDIF.

@@ -154,6 +154,8 @@ FUNCTION zmcp_adt_source
         ls_object TYPE ty_object,
         ls_e070   TYPE e070,
         lt_e070   TYPE STANDARD TABLE OF e070,
+        ls_task   TYPE e070,
+        lt_tasks  TYPE STANDARD TABLE OF e070,
         ls_e071   TYPE e071,
         lt_e071   TYPE STANDARD TABLE OF e071,
         lv_trkorr TYPE e070-trkorr,
@@ -665,6 +667,26 @@ FUNCTION zmcp_adt_source
           WHERE as4user = lv_user AND strkorr = space
             AND trstatus IN lr_status
           ORDER BY trkorr DESCENDING.
+*       requests where the user only has a task, as the ADT organizer lists
+        SELECT * FROM e070 INTO TABLE lt_tasks UP TO 501 ROWS
+          WHERE as4user = lv_user AND strkorr <> space
+            AND trstatus IN lr_status
+          ORDER BY trkorr DESCENDING.
+        LOOP AT lt_tasks INTO ls_task.
+          READ TABLE lt_e070 TRANSPORTING NO FIELDS WITH KEY trkorr = ls_task-strkorr.
+          IF sy-subrc = 0.
+            CONTINUE.
+          ENDIF.
+          SELECT SINGLE * FROM e070 INTO ls_e070
+            WHERE trkorr = ls_task-strkorr AND trstatus IN lr_status.
+          IF sy-subrc = 0.
+            APPEND ls_e070 TO lt_e070.
+          ENDIF.
+        ENDLOOP.
+        IF lines( lt_tasks ) > 500.
+          ls_cts-truncated = abap_true.
+        ENDIF.
+        SORT lt_e070 BY trkorr DESCENDING.
         IF lines( lt_e070 ) > 500.
           ls_cts-truncated = abap_true.
           DELETE lt_e070 FROM 501.

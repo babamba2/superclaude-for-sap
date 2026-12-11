@@ -24,18 +24,19 @@ Profile key `SAP_SOURCE_BACKEND` = `adt` (default) | `odata`. **Experimental.**
 **Writes verified live:**
 - Save and activate a program (ECC and S/4HANA); `GetInactiveObjects` lists leftovers.
 - Include and function module save / activate; domain create / update; data element create / update; structure, table and table type create; text element, GUI status and screen create (ECC and S/4HANA, local `$TMP` objects only). On ECC `CreateTable` may need `data_class` `USER`.
-- Activating an include that already has an active version failed on a test program, alone or with its program (ADT failed the same way). Report it; do not claim it is active.
+- Re-activating an include or function module, and changing a screen description, a GUI status note and a text element, including bulk text writes (ECC and S/4HANA, `$TMP`). `WriteTextElementsBulk` replaces the whole text pool unless `replace_existing` is `false`.
+- Delete domain, data element, structure, table, table type, screen, GUI status and text element (ECC and S/4HANA, `$TMP`).
+- Writes recorded on a transport (S/4HANA only): program, include and function module save, DDIC create, domain update, text element, GUI status and screen create. DDIC entries land on the request itself, not on a task.
 - S/4HANA only: create / update / activate CDS views (DDLS), metadata extensions (DDLX), service definitions (SRVD) and behavior definitions (BDEF, also read). CDS sources have no pre-save syntax check — a wrong source stays as an inactive version.
 - S/4HANA only: create / activate / read service bindings (SRVB); publish / unpublish for OData V4 bindings only (V2 is refused). No update.
 
 **Writes implemented but NOT yet run on a system. Tell the user before using any of them:**
-- Every delete.
-- Changing an existing screen, GUI status or text element, and bulk text writes.
-- Any write that records a transport request (only `$TMP` was run).
+- Deleting a SmartForm or an Adobe form.
+- Writes recorded on a transport on ECC; deletes recorded on a transport.
 
 **Table rows (`GetSqlQuery`, `GetTableContents`):** refused on S/4HANA. On ECC (`SAP_VERSION=ECC`) they still return rows through the dispatcher `TABLE_READ`, with its limits (single table, no JOIN / GROUP BY; blocklist applies).
 
-**ADT only:** unit test run, behavior definition and service binding reads on ECC, CDS / RAP writes on ECC, service binding update, publish of OData V2 bindings, table / structure update. Creating programs, includes and function modules has no OData path either.
+**ADT only:** unit test run, behavior definition and service binding reads on ECC, CDS / RAP writes on ECC, service binding update, publish of OData V2 bindings, table / structure update. Creating and deleting programs, includes and function modules (and deleting function groups, CDS views, metadata extensions, service definitions, behavior definitions and service bindings) has no OData path either, nor does creating a transport request.
 
 Results differ from ADT: function module source is the stored include (ADT shows an inline signature), line ends are `\n`, search order may differ.
 
