@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-11
+
+### Fixed
+
+- `program-test`: a run left open could not be ended from the refusal alone. Every gate refusal now names the run, its start date and the close command; `pt.mjs close` works without `--run`, also for runs under `--base`; the skill closes the run on every stop. The gate still never expires by itself.
+- `program-test`: reads of tables outside the data plan are no longer recorded in the run once the masking proof exists (they stay gated).
+
 ## [1.3.0] — 2026-12-11
 
 Experimental OData source backend for systems where ADT is banned. Needs MCP **4.17.0** at `2fb1c9b` (pin below).

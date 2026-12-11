@@ -33,6 +33,33 @@ function readJson(file, fallback) {
   }
 }
 
+/** Whether this run has already seen a server-masked read for its salt. */
+export function serverMaskingProven(runDir) {
+  const file = join(runDir, 'capture.jsonl');
+  if (!existsSync(file)) return false;
+  return readFileSync(file, 'utf-8')
+    .split(/\r?\n/)
+    .some((line) => {
+      try {
+        const l = JSON.parse(line);
+        return l.kind === 'data' && l.server_masked === true && !l.error;
+      } catch {
+        return false;
+      }
+    });
+}
+
+/**
+ * True for a read the run has no use for: its plan names tables, none of them is read here, and
+ * the masking proof is already there (before it, any read may be the probe). Such a read is
+ * still gated, but nothing about it is recorded in the run. Without a readable plan: false.
+ */
+function outsidePlan(runDir, tables) {
+  const plan = readJson(join(runDir, 'plan.json'), null);
+  const planned = new Set((Array.isArray(plan?.tables) ? plan.tables : []).map((t) => up(t?.table)).filter(Boolean));
+  return planned.size > 0 && tables.length > 0 && !tables.some((t) => planned.has(t)) && serverMaskingProven(runDir);
+}
+
 /**
  * @param {string} root project root
  * @param {string} handler MCP handler name (namespace stripped)
@@ -53,6 +80,9 @@ export function capture(root, handler, input, text, isError, now = new Date()) {
     return line;
   };
   const base = { t: now.toISOString(), tool: handler, sha256: sha(text) };
+  const sqlText = handler === 'GetSqlQuery' ? String(input.sql_query || input.query || '') : null;
+  const tables = !DATA_TOOLS.has(handler) ? [] : sqlText !== null ? tablesInSql(sqlText) : [up(input.table_name)].filter(Boolean);
+  if (outsidePlan(active.run_dir, tables)) return null;
   if (isError) return log({ ...base, error: true });
 
   if (DDIC_TOOLS.has(handler)) {
@@ -82,9 +112,7 @@ export function capture(root, handler, input, text, isError, now = new Date()) {
     return log({ ...base, kind: 'src', name, lines: src.split('\n').length });
   }
 
-  const sqlText = handler === 'GetSqlQuery' ? String(input.sql_query || input.query || '') : null;
   const sql = sqlText !== null ? parseSelect(sqlText) : null;
-  const tables = sqlText !== null ? tablesInSql(sqlText) : [up(input.table_name)].filter(Boolean);
   const table = sql?.ok ? sql.table : tables[0];
   const source = handler === 'GetRemoteTableContents' ? (String(input.destination || '') === String(state.destination || '') ? state.source : `remote:${input.destination}`) : 'dev';
   const refused = tables.filter(isRefusedTable);

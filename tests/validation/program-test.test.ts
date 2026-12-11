@@ -1012,3 +1012,61 @@ describe('server-side masking (MCP mask argument)', () => {
     expect(capture(root, 'GetSqlQuery', { sql_query: 'SELECT ebeln FROM ekpo UNION SELECT ernam FROM ekpo' }, masked([{ EBELN: 'x' }], []), false)).toMatchObject({ error: expect.stringMatching(/SELECT not saved/) });
   });
 });
+
+describe('ending a run', () => {
+  const PT = join(ROOT, 'scripts', 'program-test', 'pt.mjs');
+  const SALT = 'abcdefabcdefabcdefabcdefabcdefab';
+  const read = (cwd: string, input: unknown) => ({ tool_name: 'mcp__plugin_sc4sap_sap__GetTableContents', tool_input: input, cwd });
+  const pt = (...args: string[]) => spawnSync(process.execPath, [PT, ...args], { encoding: 'utf-8', cwd: tmp });
+  function open(name: string, runBase?: string) {
+    const root = join(tmp, name);
+    const runDir = join(runBase ?? join(root, '.sc4sap', 'program', 'ZP', 'test'), '20260101-000000');
+    mkdirSync(runDir, { recursive: true });
+    writeFileSync(join(runDir, 'state.json'), JSON.stringify({ program: 'ZP', root, source: 'dev', salt: SALT, created_at: '2026-01-01T00:00:00.000Z' }));
+    mkdirSync(join(root, '.sc4sap', 'program-test'), { recursive: true });
+    writeFileSync(activePath(root), JSON.stringify({ program: 'ZP', run_dir: runDir }));
+    return { root, runDir };
+  }
+
+  it('an old run stays gated, and the refusal names its date and the close command', () => {
+    const { root } = open('end-hint');
+    const why = gate(read(root, { table_name: 'T000' }));
+    expect(why).toMatch(/program-test run ZP, dev started 2026-01-01 is still open/);
+    expect(why).toMatch(/pt\.mjs" close --root "[^"]*end-hint"/);
+    writeFileSync(activePath(root), 'not json');
+    expect(gate(read(root, { table_name: 'T000' }))).toMatch(/marker unreadable.*close --root/);
+  });
+
+  it('close without --run ends the open run, a broken marker included', () => {
+    const { root } = open('end-close');
+    expect(pt('close', '--root', root).status).toBe(0);
+    expect(gate(read(root, { table_name: 'T000' }))).toBeNull();
+    writeFileSync(activePath(root), 'not json');
+    expect(pt('close', '--root', root).status).toBe(0);
+    expect(existsSync(activePath(root))).toBe(false);
+  });
+
+  it('close --run finds the project of a run under --base, and leaves another run open', () => {
+    const { root, runDir } = open('end-base', join(tmp, 'end-base-out'));
+    const other = join(tmp, 'end-other');
+    mkdirSync(other, { recursive: true });
+    writeFileSync(join(other, 'state.json'), JSON.stringify({ program: 'ZQ', root, salt: SALT }));
+    const kept = pt('close', '--run', other);
+    expect(kept.status).toBe(1);
+    expect(existsSync(activePath(root))).toBe(true);
+    expect(pt('close', '--run', runDir).status).toBe(0);
+    expect(existsSync(activePath(root))).toBe(false);
+  });
+
+  it('after the proof, reads outside the plan are not recorded in the run', () => {
+    const { root, runDir } = open('end-capture');
+    writeFileSync(join(runDir, 'plan.json'), JSON.stringify({ tables: [{ table: 'EKPO' }] }));
+    const answer = JSON.stringify({ rows: [{ MANDT: '100' }], masking: { version: 'hmac-v2', default_deny: true, masked_columns: [] } });
+    // the probe reads an unplanned table before any proof exists: recorded
+    expect(capture(root, 'GetSqlQuery', { sql_query: 'SELECT mandt FROM t000' }, answer, false)).toMatchObject({ server_masked: true });
+    expect(capture(root, 'GetTableContents', { table_name: 'TOTHER' }, answer, false)).toBeNull();
+    expect(capture(root, 'GetSqlQuery', { sql_query: 'SELECT mandt FROM tother' }, answer, false)).toBeNull();
+    expect(existsSync(join(runDir, 'rows', 'TOTHER.json'))).toBe(false);
+    expect(capture(root, 'GetTableContents', { table_name: 'EKPO' }, answer, false)).toMatchObject({ table: 'EKPO', count: 1 });
+  });
+});

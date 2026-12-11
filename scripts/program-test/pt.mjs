@@ -12,7 +12,8 @@
  *   pt.mjs harness --run <dir>                                lint test-class.abap, write harness/<H>.abap
  *   pt.mjs mutants --run <dir>                                mutant + tamper programs under harness/
  *   pt.mjs verdict --run <dir>                                per-case verdict → pt-receipt.json + report.md
- *   pt.mjs close --run <dir>                                  stop capturing
+ *   pt.mjs close [--run <dir>] [--root <dir>]                  end the active run (gate + capture); without
+ *                                                            --run: whatever run the project has open
  *
  * Exit: 0 ok / PASS · 1 problems / FAIL verdicts · 2 INCOMPLETE · 3 usage / I/O · 4 PARTIAL / NOT_TESTABLE ·
  *       5 destination missing (QA / PRD) · 6 connected system is not DEV · 7 production locked (only while MASKING_RELEASE_PINNED is false).
@@ -101,7 +102,7 @@ switch (cmd) {
     const base = arg('--base') ? resolve(arg('--base')) : resolveArtifactBase(root);
     const d = join(base, 'program', prog.replace(/\//g, '#'), 'test', stamp);
     mkdirSync(d, { recursive: true });
-    const state = { program: prog, source, destination, sap_version: cfg.sapVersion || null, abap_release: cfg.abapRelease || null, created_at: new Date().toISOString(), salt: randomBytes(16).toString('hex'), mask_extra: [], round: 0, names: harnessNames(prog) };
+    const state = { program: prog, root, source, destination, sap_version: cfg.sapVersion || null, abap_release: cfg.abapRelease || null, created_at: new Date().toISOString(), salt: randomBytes(16).toString('hex'), mask_extra: [], round: 0, names: harnessNames(prog) };
     saveState(d, state);
     mkdirSync(join(root, '.sc4sap', 'program-test'), { recursive: true });
     writeJson(activePath(root), { program: prog, run_dir: d, source, destination });
@@ -252,11 +253,19 @@ switch (cmd) {
     process.exit(exitCode(result.verdict));
   }
   case 'close': {
-    const d = runDir();
-    const root = projectRoot(d);
-    const a = readJson(activePath(root), null);
-    if (a && resolve(a.run_dir) === d) rmSync(activePath(root));
-    console.log('capture stopped');
+    // an empty --run (unset variable) is a usage error, never "close whatever is open"
+    const d = flag('--run') ? runDir() : null;
+    // a run under --base lies outside the project: the root saved at init finds its marker
+    const root = projectRoot(arg('--root') || (d ? stateOf(d)?.root || d : undefined));
+    const marker = activePath(root);
+    if (!existsSync(marker)) {
+      console.log(`no active program-test run in ${root}`);
+      break;
+    }
+    const a = readJson(marker, null);
+    if (d && a?.run_dir && resolve(a.run_dir) !== d) die(`another run is active (${a.run_dir}) — left open`, 1);
+    rmSync(marker);
+    console.log(`capture stopped — closed ${a?.program || 'the run'}${a?.run_dir ? ` (${a.run_dir})` : ''}`);
     break;
   }
   default:
