@@ -1,0 +1,12 @@
+<pasted_content id="d0d7">
+
+여기까지 통과
+- 도메인과 데이터 요소의 설명 변경
+- 필드 추가, 수정, 삭제와 키 필드 추가
+- 데이터가 있는 테이블의 위험한 변경 거절
+- include 테이블·구조체 (버그를 고친 뒤)
+- append 테이블: ZZA 직접 삭제는 거절되고, 자체 필드 변경 후에도 include와 append가 남아요.
+
+해 주실 것
+Claude Code를 완전히 종료하고 다시 시작한 뒤 "ECC DDIC 테스트 이어서"라고 해 주세요. 그러면 Set/Get 파라미터·search help 저장과 type_name 없는 설명 변경을 확인할게요. 그게 끝나면 테스트 객체를 삭제할지 여쭤보고, 커밋은 말씀하시면 할게요.
+</pasted_content id="d0d7">
