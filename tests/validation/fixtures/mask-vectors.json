@@ -776,7 +776,8 @@
       "^(STREET|STRAS|STR_SUPPL|HOUSE_NUM|POST_CODE|PSTLZ|ORT0)",
       "^CITY\\d?$",
       "IBAN|BANKN",
-      "^STCD\\d$"
+      "^STCD\\d$",
+      "SEX|GENDER|DISAB|HANDIC|RELIG|KONFE"
     ],
     "ddic": [
       "^AD_NAME",
@@ -795,7 +796,8 @@
       "^STCD\\d",
       "NAME\\d?$|_NAME|NAME_",
       "CONTACT|ANSPR|SACHB|OWNER|RESP_?PERS|TITLE_LET|SALUT",
-      "HOMEPAGE|URL|URI$|IP_?ADDR"
+      "HOMEPAGE|URL|URI$|IP_?ADDR",
+      "SEX|GENDER|DISAB|HANDIC|RELIG|KONFE"
     ]
   },
   "pinned_tables": {
@@ -2390,7 +2392,11 @@
       "GEBDAT",
       "GBDAT",
       "DATE_OF_BIRTH",
-      "GEBIET"
+      "GEBIET",
+      "ZZXSEXF",
+      "ZZ_GENDER",
+      "ZZDISABLED",
+      "ZZRELIGION"
     ],
     "not_personal": [
       "NAMEFORMAT",
