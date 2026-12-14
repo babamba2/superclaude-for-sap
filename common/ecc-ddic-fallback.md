@@ -26,6 +26,20 @@ Rules:
 - Activation `rc=4` (warnings) is success; the tool reports it in `message`. Show it to the user.
 - After creating, read the object back (`GetTable` / `GetDataElement`) and show the key fields as evidence.
 
+### Changing existing objects
+
+| Object | Call (ECC shape) |
+|---|---|
+| Domain / Data Element | `UpdateDomain` / `UpdateDataElement`: only the passed attributes change (server action `MERGE`). `fixed_values` replaces the whole list |
+| Table / Structure | `UpdateTable` / `UpdateStructure` with `add_fields`, `change_fields` (only the attributes to replace), `remove_fields`. No `ddl_code` |
+
+- A remove, type / length / key change on a table with rows is refused. Show the user the listed risk and pass `allow_data_loss: true` only after they approve that exact change. Never pass it on the first call.
+- Check `GetWhereUsed` before removing or retyping a field.
+- Fields of an include or append structure are changed in that object. A field in a secondary index needs the index changed in SE11 first.
+- `Unknown action` = the function module on the system is older: reinstall (`/sc4sap:setup` Step 9a.2). Nothing was changed.
+- "saved version differs ... NOT activated": tell the user to discard the inactive version in SE11. Do not retry.
+- "needs conversion" at activation: the user converts in SE14.
+
 ## Path 2 — helper report (fallback)
 
 Switch to the helper report only when Path 1 cannot run. Decide from the first MCP call's error, never by assumption:
