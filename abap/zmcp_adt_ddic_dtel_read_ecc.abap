@@ -27,6 +27,7 @@ FUNCTION zmcp_adt_ddic_dtel_read
            domname      TYPE string,
            shlpname     TYPE string,
            shlpfield    TYPE string,
+           memoryid     TYPE string,
            datatype     TYPE string,
            leng         TYPE i,
            decimals     TYPE i,
@@ -85,6 +86,7 @@ FUNCTION zmcp_adt_ddic_dtel_read
       ls_result-domname   = ls_dd04l-domname.
       ls_result-shlpname  = ls_dd04l-shlpname.
       ls_result-shlpfield = ls_dd04l-shlpfield.
+      ls_result-memoryid  = ls_dd04l-memoryid.
       ls_result-datatype  = ls_dd04l-datatype.
       ls_result-leng      = ls_dd04l-leng.
       ls_result-decimals  = ls_dd04l-decimals.

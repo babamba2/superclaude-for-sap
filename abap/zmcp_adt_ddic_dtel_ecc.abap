@@ -20,6 +20,9 @@ FUNCTION zmcp_adt_ddic_dtel
         ls_dd04v   TYPE dd04v,
         lv_objtype TYPE rsedd0-ddobjtype,
         lv_trkorr  TYPE e070-trkorr.
+  DATA: lv_action   TYPE string,
+        lv_devclass TYPE string,
+        lv_payload  TYPE string.
 
   CLEAR: ev_subrc, ev_message, ev_result.
 
@@ -29,23 +32,38 @@ FUNCTION zmcp_adt_ddic_dtel
   " element, T table). 'DTEL' would truncate to 'D' and look up a domain.
   lv_objtype = 'E'.
 
+  lv_action   = iv_action.
+  lv_devclass = iv_devclass.
+  lv_payload  = iv_payload_json.
+
+* MERGE: change only what the caller sent. The current definition is read
+* first and the result is then saved through the UPDATE path below.
+  IF iv_action = 'MERGE'.
+    PERFORM merge_dtel USING lv_name iv_transport iv_payload_json
+                       CHANGING lv_devclass lv_payload ev_subrc ev_message.
+    IF ev_subrc <> 0.
+      RETURN.
+    ENDIF.
+    lv_action = 'UPDATE'.
+  ENDIF.
+
   TRY.
-      CASE iv_action.
+      CASE lv_action.
 
         WHEN 'CREATE' OR 'UPDATE'.
-          IF iv_payload_json IS INITIAL.
+          IF lv_payload IS INITIAL.
             ev_subrc   = 4.
             ev_message = 'iv_payload_json required for CREATE/UPDATE'.
             RETURN.
           ENDIF.
 
-          IF iv_devclass IS NOT INITIAL AND iv_devclass <> '$TMP'.
-            PERFORM register_corr_dtel USING lv_name iv_devclass iv_transport
+          IF lv_devclass IS NOT INITIAL AND lv_devclass <> '$TMP'.
+            PERFORM register_corr_dtel USING lv_name lv_devclass iv_transport
                                      CHANGING ev_subrc ev_message.
             IF ev_subrc <> 0.
               RETURN.
             ENDIF.
-          ELSEIF iv_devclass = '$TMP'.
+          ELSEIF lv_devclass = '$TMP'.
             " Local object: write the TADIR entry directly. Without it the
             " object is invisible to the repository search and a later
             " delete asks for a package / request in a dialog.
@@ -61,7 +79,7 @@ FUNCTION zmcp_adt_ddic_dtel
                 END OF ls_payload_e.
 
           /ui2/cl_json=>deserialize(
-            EXPORTING json = iv_payload_json
+            EXPORTING json = lv_payload
             CHANGING  data = ls_payload_e ).
 
           ls_dd04v = ls_payload_e-dd04v.
@@ -85,16 +103,16 @@ FUNCTION zmcp_adt_ddic_dtel
             RETURN.
           ENDIF.
 
-          IF iv_devclass IS NOT INITIAL AND iv_devclass <> '$TMP' AND iv_transport IS NOT INITIAL.
-            PERFORM record_to_req_dtel USING lv_name iv_devclass iv_transport
+          IF lv_devclass IS NOT INITIAL AND lv_devclass <> '$TMP' AND iv_transport IS NOT INITIAL.
+            PERFORM record_to_req_dtel USING lv_name lv_devclass iv_transport
                                      CHANGING ev_subrc ev_message.
             IF ev_subrc <> 0.
               RETURN.
             ENDIF.
           ENDIF.
 
-          IF iv_devclass IS NOT INITIAL AND iv_devclass <> '$TMP'.
-            PERFORM refresh_wb_tree_dtel USING iv_devclass.
+          IF lv_devclass IS NOT INITIAL AND lv_devclass <> '$TMP'.
+            PERFORM refresh_wb_tree_dtel USING lv_devclass.
           ENDIF.
 
           ev_subrc   = 0.
@@ -130,7 +148,7 @@ FUNCTION zmcp_adt_ddic_dtel
 
         WHEN OTHERS.
           ev_subrc   = 4.
-          ev_message = |Unknown action: { iv_action }. Use CREATE / UPDATE / DELETE.|.
+          ev_message = |Unknown action: { iv_action }. Use CREATE / UPDATE / MERGE / DELETE.|.
 
       ENDCASE.
 
@@ -306,5 +324,159 @@ FORM refresh_wb_tree_dtel USING iv_devclass TYPE string.
 
     CATCH cx_root.                                   "#EC NO_HANDLER
   ENDTRY.
+
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form merge_dtel — current definition plus the sent attributes
+*&---------------------------------------------------------------------*
+FORM merge_dtel
+  USING    iv_name      TYPE ddobjname
+           iv_transport TYPE string
+           iv_payload   TYPE string
+  CHANGING cv_devclass  TYPE string
+           cv_payload   TYPE string
+           cv_subrc     TYPE i
+           cv_message   TYPE string.
+
+  DATA: BEGIN OF ls_cur,
+          dd04v TYPE dd04v,
+        END OF ls_cur.
+  DATA: ls_old     TYPE dd04v,
+        ls_t000    TYPE t000,
+        lo_struct  TYPE REF TO cl_abap_structdescr,
+        ls_comp    TYPE abap_compdescr,
+        lv_tadir   TYPE tadir-obj_name,
+        lv_package TYPE tadir-devclass,
+        lv_masterl TYPE tadir-masterlang,
+        lv_found   TYPE ddobjname,
+        lv_state   TYPE ddgotstate,
+        lv_auth    TYPE c LENGTH 40,
+        lv_lost    TYPE string,
+        lv_key     TYPE string,
+        lx_merge   TYPE REF TO cx_root.
+  FIELD-SYMBOLS: <old> TYPE any,
+                 <new> TYPE any,
+                 <ls_old> TYPE any,
+                 <ls_new> TYPE any.
+
+  IF iv_name(1) <> 'Z' AND iv_name(1) <> 'Y'.
+    cv_subrc = 8.
+    cv_message = |Only Z / Y objects may be changed, not { iv_name }|.
+    RETURN.
+  ENDIF.
+  SELECT SINGLE * FROM t000 INTO ls_t000 WHERE mandt = sy-mandt.
+  IF sy-subrc <> 0 OR ls_t000-cccategory = 'P' OR ls_t000-cccoractiv = '2'
+     OR ls_t000-ccnocliind = '2' OR ls_t000-ccnocliind = '3'.
+    cv_subrc = 8.
+    cv_message = 'DDIC writes are refused: production or locked client (SCC4)'.
+    RETURN.
+  ENDIF.
+  IF iv_payload IS INITIAL.
+    cv_subrc = 4.
+    cv_message = 'iv_payload_json required for MERGE'.
+    RETURN.
+  ENDIF.
+
+  lv_tadir = iv_name.
+  SELECT SINGLE devclass masterlang FROM tadir INTO (lv_package, lv_masterl)
+    WHERE pgmid = 'R3TR' AND object = 'DTEL' AND obj_name = lv_tadir.
+  IF sy-subrc <> 0 OR lv_package IS INITIAL.
+    cv_subrc = 4.
+    cv_message = |Data element { iv_name } has no package entry (TADIR), nothing changed|.
+    RETURN.
+  ENDIF.
+  IF lv_package(1) <> '$' AND iv_transport IS INITIAL.
+    cv_subrc = 8.
+    cv_message = |{ iv_name } is transportable: pass a transport request|.
+    RETURN.
+  ENDIF.
+  IF lv_masterl IS INITIAL.
+    lv_masterl = sy-langu.
+  ENDIF.
+  lv_auth = iv_name.
+  AUTHORITY-CHECK OBJECT 'S_DEVELOP'
+    ID 'DEVCLASS' FIELD lv_package
+    ID 'OBJTYPE' FIELD 'DTEL'
+    ID 'OBJNAME' FIELD lv_auth
+    ID 'P_GROUP' DUMMY
+    ID 'ACTVT' FIELD '02'.
+  IF sy-subrc <> 0.
+    cv_subrc = 8.
+    cv_message = |No authorization (S_DEVELOP 02) for { iv_name }|.
+    RETURN.
+  ENDIF.
+
+* someone's pending change must not be activated along with this one
+  SELECT rollname FROM dd04l INTO lv_found UP TO 1 ROWS
+    WHERE rollname = iv_name AND as4local <> 'A' ORDER BY PRIMARY KEY.
+  ENDSELECT.
+  IF sy-subrc = 0.
+    cv_subrc = 8.
+    cv_message = |{ iv_name } has an inactive version: activate or discard it first|.
+    RETURN.
+  ENDIF.
+
+  CALL FUNCTION 'DDIF_DTEL_GET'
+    EXPORTING
+      name          = iv_name
+      state         = 'A'
+      langu         = lv_masterl
+    IMPORTING
+      gotstate      = lv_state
+      dd04v_wa      = ls_cur-dd04v
+    EXCEPTIONS
+      illegal_input = 1
+      OTHERS        = 2.
+  IF sy-subrc <> 0 OR lv_state IS INITIAL.
+    cv_subrc = 8.
+    cv_message = |Data element { iv_name } could not be read, nothing changed|.
+    RETURN.
+  ENDIF.
+
+  TRY.
+    ls_old = ls_cur-dd04v.
+  /ui2/cl_json=>deserialize( EXPORTING json = iv_payload CHANGING data = ls_cur ).
+  ASSIGN ls_old TO <ls_old>.
+  ASSIGN ls_cur-dd04v TO <ls_new>.
+    CATCH cx_root INTO lx_merge.
+      cv_subrc = 8.
+      cv_message = lx_merge->get_text( ).
+      RETURN.
+  ENDTRY.
+
+* nothing the caller did not name may become empty
+  lo_struct ?= cl_abap_typedescr=>describe_by_data( <ls_old> ).
+  LOOP AT lo_struct->components INTO ls_comp.
+    ASSIGN COMPONENT ls_comp-name OF STRUCTURE <ls_old> TO <old>.
+    ASSIGN COMPONENT ls_comp-name OF STRUCTURE <ls_new> TO <new>.
+    lv_key = |"{ ls_comp-name }"|.
+    IF <old> IS NOT INITIAL AND <new> IS INITIAL AND iv_payload NS lv_key.
+      lv_lost = |{ lv_lost } { ls_comp-name }|.
+    ENDIF.
+  ENDLOOP.
+  IF lv_lost IS NOT INITIAL.
+    cv_subrc = 8.
+    cv_message = |Update refused, these attributes would be lost:{ lv_lost }|.
+    RETURN.
+  ENDIF.
+
+  IF ls_cur-dd04v-domname IS NOT INITIAL
+     AND ls_cur-dd04v-domname <> ls_old-domname.
+*   taken over from the new domain at activation
+    CLEAR: ls_cur-dd04v-datatype, ls_cur-dd04v-leng,
+           ls_cur-dd04v-decimals, ls_cur-dd04v-outputlen,
+           ls_cur-dd04v-lowercase, ls_cur-dd04v-signflag,
+           ls_cur-dd04v-convexit, ls_cur-dd04v-valexi,
+           ls_cur-dd04v-entitytab.
+  ENDIF.
+  cv_payload = /ui2/cl_json=>serialize( data = ls_cur ).
+* $TMP: no package, so the TADIR entry is left alone
+  IF lv_package = '$TMP'.
+    CLEAR cv_devclass.
+  ELSE.
+    cv_devclass = lv_package.
+  ENDIF.
 
 ENDFORM.
