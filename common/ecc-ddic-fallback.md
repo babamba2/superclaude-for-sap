@@ -37,7 +37,8 @@ Rules:
 - Check `GetWhereUsed` before removing or retyping a field.
 - Fields of an include or append structure are changed in that object. A field in a secondary index needs the index changed in SE11 first.
 - `Unknown action` = the function module on the system is older: reinstall (`/sc4sap:setup` Step 9a.2). Nothing was changed.
-- "saved version differs ... NOT activated": tell the user to discard the inactive version in SE11. Do not retry.
+- "... NOT activated": the change is saved as an inactive version. Read it with `GetTable` (`version: "inactive"`) and compare it with the request. If it matches, activate it with `ActivateObjects` (name + `TABL`; on ECC the server uses the `/sap/bc/adt/vit/wb/object_type/tabldt/...` URI). If not, show the difference and let the user return to the active version in SE11. Do not repeat `UpdateTable` while the inactive version exists.
+- Transport: for a transportable table the change is recorded on the request itself (R3TR TABL), not on its task. Check it with `GetTransport` on the request.
 - "needs conversion" at activation: the user converts in SE14.
 
 ## Path 2 — helper report (fallback)
