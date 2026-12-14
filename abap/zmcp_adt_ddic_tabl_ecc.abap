@@ -457,6 +457,9 @@ FORM alter_fields_tabl
         ls_new     TYPE dd03p,
         ls_t000    TYPE t000,
         lv_name_f  TYPE dd03p-fieldname,
+        lr_own     TYPE RANGE OF dd03p-fieldname,
+        ls_own     LIKE LINE OF lr_own,
+        lv_retry   TYPE string,
         lv_remove  TYPE string,
         lv_tadir   TYPE tadir-obj_name,
         lv_package TYPE tadir-devclass,
@@ -942,6 +945,27 @@ FORM alter_fields_tabl
     DELETE lt_new35 WHERE fieldname = lv_name_f.
     DELETE lt_new36 WHERE fieldname = lv_name_f.
   ENDLOOP.
+* the active version also carries the foreign keys / search helps of the
+* fields expanded from includes; the saved inactive version holds only the
+* include row, so they are missing there: compare own fields only
+  ls_own-sign   = 'I'.
+  ls_own-option = 'EQ'.
+  LOOP AT lt_dd03p INTO ls_field WHERE fieldname(1) <> '.'.
+    ls_own-low = ls_field-fieldname.
+    APPEND ls_own TO lr_own.
+  ENDLOOP.
+  IF lr_own IS NOT INITIAL.
+    DELETE lt_dd05m WHERE fieldname NOT IN lr_own.
+    DELETE lt_dd08v WHERE fieldname NOT IN lr_own.
+    DELETE lt_dd35v WHERE fieldname NOT IN lr_own.
+    DELETE lt_dd36m WHERE fieldname NOT IN lr_own.
+    DELETE lt_new05 WHERE fieldname NOT IN lr_own.
+    DELETE lt_new08 WHERE fieldname NOT IN lr_own.
+    DELETE lt_new35 WHERE fieldname NOT IN lr_own.
+    DELETE lt_new36 WHERE fieldname NOT IN lr_own.
+  ENDIF.
+* the change is saved as an inactive version: say how to go on from there
+  lv_retry = |Check it with GetTable version=inactive: activate it if it is right, else return to the active version in SE11|.
   IF lv_index <> 0
      OR lines( lt_new05 ) <> lines( lt_dd05m )
      OR lines( lt_new08 ) <> lines( lt_dd08v )
@@ -952,7 +976,7 @@ FORM alter_fields_tabl
      OR ls_dd02n-clidep <> ls_dd02v-clidep
      OR ls_dd02n-exclass <> ls_dd02v-exclass.
     cv_subrc = 8.
-    cv_message = |{ iv_name }: saved version differs from the old one, NOT activated. Discard the inactive version in SE11|.
+    cv_message = |{ iv_name }: saved version differs from the old one, NOT activated. { lv_retry }|.
     RETURN.
   ENDIF.
 * every field nobody asked about is still there, unchanged
@@ -968,7 +992,7 @@ FORM alter_fields_tabl
           WITH KEY fieldname = ls_old-fieldname precfield = ls_old-precfield.
         IF sy-subrc <> 0.
           cv_subrc = 8.
-          cv_message = |{ iv_name }: include { ls_old-precfield } would be lost, NOT activated. Discard the inactive version in SE11|.
+          cv_message = |{ iv_name }: include { ls_old-precfield } would be lost, NOT activated. { lv_retry }|.
           RETURN.
         ENDIF.
       ENDIF.
@@ -990,7 +1014,7 @@ FORM alter_fields_tabl
        OR ls_new-reftable <> ls_old-reftable
        OR ls_new-reffield <> ls_old-reffield.
       cv_subrc = 8.
-      cv_message = |{ iv_name }: field { ls_old-fieldname } would change, NOT activated. Discard the inactive version in SE11|.
+      cv_message = |{ iv_name }: field { ls_old-fieldname } would change, NOT activated. { lv_retry }|.
       RETURN.
     ENDIF.
   ENDLOOP.
@@ -1000,7 +1024,7 @@ FORM alter_fields_tabl
     READ TABLE lt_new TRANSPORTING NO FIELDS WITH KEY fieldname = lv_name_f.
     IF ( lv_index = 0 AND sy-subrc = 0 ) OR ( lv_index <> 0 AND sy-subrc <> 0 ).
       cv_subrc = 8.
-      cv_message = |{ iv_name }: { lv_name_f } was not saved as asked, NOT activated. Discard the inactive version in SE11|.
+      cv_message = |{ iv_name }: { lv_name_f } was not saved as asked, NOT activated. { lv_retry }|.
       RETURN.
     ENDIF.
   ENDLOOP.
