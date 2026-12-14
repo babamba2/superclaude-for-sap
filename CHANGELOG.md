@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [1.3.3] — 2026-12-14
+
+### Fixed
+
+- program-test masked reads hid plain yes / no flags (CHAR 1, domain fixed values `X` and blank) whose data element was not on the clear list, so a DEV read (blank) and a production read (`X`) looked different. With MCP 4.18.0 such a field stays clear on ECC, unless it has a personal shape; `SEX`, `GENDER`, `DISAB`, `HANDIC`, `RELIG` and `KONFE` are personal shapes now. The answer names why each column was masked (`masking.reasons`). After `close` a read needs no `mask`.
+
+### Changed
+
+- MCP pin → abap-mcp-adt-powerup 4.18.0 (`ed64f80`).
+
 ## [1.3.2] — 2026-12-14
 
 ### Fixed

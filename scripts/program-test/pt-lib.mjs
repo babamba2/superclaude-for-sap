@@ -60,6 +60,8 @@ export const PERSONAL_NAME_PATTERNS = [
   /NAME\d?$|_NAME|NAME_/, /CONTACT|ANSPR|SACHB|OWNER|RESP_?PERS|TITLE_LET|SALUT/, /HOMEPAGE|URL|URI$|IP_?ADDR/,
   /^MC_(NAME|STREET|CITY|COUNTY|TOWNSHIP)/, /TELEPHONE|PHONE|MOBILE/, /^(TEL|FAX|MOB)/,
   /SMTP|MAIL/, /BIRTH|GBDAT|GEB|DOB|DEATHDT/, /^(STREET|STRAS|STR_SUPPL|HOUSE_NUM|POST_CODE|PSTLZ|ORT0)/, /^CITY\d?$/, /IBAN|BANKN/, /^STCD\d$/,
+  // sensitive one-character flags too (a yes / no domain alone does not clear them)
+  /SEX|GENDER|DISAB|HANDIC|RELIG|KONFE/,
 ];
 /** Data element / domain shapes of personal data — checked on the source field's DDIC. */
 export const PERSONAL_DDIC_PATTERNS = [
@@ -68,6 +70,7 @@ export const PERSONAL_DDIC_PATTERNS = [
   /^MCD[DK]\d$/, /SMTP|E_?MAIL/, /PHONE|TELNR|FAXNR|MOBNR/, /BIRTH|GBDAT|GBORT|GEB|DOB/, /IBAN|BANKN|BKONT/, /^STCD\d/,
   // custom data elements (Z*): ZZ_CUSTNAME, Z_CONTACT_NAME, ZURL, …
   /NAME\d?$|_NAME|NAME_/, /CONTACT|ANSPR|SACHB|OWNER|RESP_?PERS|TITLE_LET|SALUT/, /HOMEPAGE|URL|URI$|IP_?ADDR/,
+  /SEX|GENDER|DISAB|HANDIC|RELIG|KONFE/,
 ];
 
 export function isPersonalField(name, extra = [], ddic = null) {
@@ -106,7 +109,8 @@ export const CLEAR_DATATYPES = new Set(['CURR', 'QUAN', 'CUKY', 'UNIT']);
 export function isClearField(name, extra = [], ddic = null) {
   if (!ddic) return false;
   if (isPersonalField(name, extra, ddic)) return false;
-  return CLEAR_DDIC.has(up(ddic.rollname)) || CLEAR_DDIC.has(up(ddic.domname)) || CLEAR_DATATYPES.has(up(ddic.datatype));
+  // flag: set by the MCP server when the domain is CHAR 1 with fixed values 'X' / blank only (like XFELD)
+  return CLEAR_DDIC.has(up(ddic.rollname)) || CLEAR_DDIC.has(up(ddic.domname)) || CLEAR_DATATYPES.has(up(ddic.datatype)) || ddic.flag === true;
 }
 
 /**

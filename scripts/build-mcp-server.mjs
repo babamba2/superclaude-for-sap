@@ -39,8 +39,10 @@ const LAUNCHER = resolve(VENDOR_DIR, 'dist', 'server', 'launcher.js');
 // releases and of remote tables, and the view base tables under the blocklist;
 // then UpdateTransport and the CreateTransport fallback through ZMCP_CTS_MANAGE.
 // Then 4.17.0: the experimental OData source backend (SAP_SOURCE_BACKEND).
+// Then 4.18.0: masked reads keep plain X / blank flags clear on ECC and name why
+// a column is masked (masking.reasons).
 // On origin main.
-const DEFAULT_PINNED_SHA = '2fb1c9b4fad1831d275d2686ce4be10ab15faa35';
+const DEFAULT_PINNED_SHA = 'ed64f80dcf7ec21694ee0f0e6451572305b3adb1';
 // Env override for maintainers / CI testing an unreleased vendor commit. Must
 // be a 40-hex SHA; anything else is rejected so the override cannot be an
 // accidental branch name like "main".
