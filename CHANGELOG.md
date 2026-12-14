@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [1.3.2] — 2026-12-14
+
 ### Fixed
 
 - SPRO extraction read business and master data tables named in the catalogs (e.g. invoice headers, condition records, info records). Only customizing tables (DD02L delivery class C / G / E / S / W, plus a short list of definition tables) are read now; the rest are listed under `skipped`.
