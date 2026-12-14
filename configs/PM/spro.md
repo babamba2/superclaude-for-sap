@@ -30,7 +30,7 @@
 | Define Notification Types | V_T351 | Notification Type definition (M1, M2, S1...) / 알림 유형 정의 (M1, M2, S1...) |
 | Define Catalog Profiles | V_T352B | Catalog Profile definition / 카탈로그 프로파일 정의 |
 | Configure Catalogs and Code Groups | QPGR | Catalog and Code Group configuration / 카탈로그 및 코드 그룹 설정 |
-| Define Damage/Cause Codes | V_T357G | Damage / Cause Code definition / 손상/원인 코드 정의 |
+| Define Permits | V_T357G | Permit definition / 작업 허가 정의 |
 | Configure Settlement Profile for PM | TKB1A | Settlement Profile configuration for PM / PM용 정산 프로파일 설정 |
 
 ## Preventive Maintenance

@@ -17,6 +17,50 @@
 // limit some ICM configurations apply to OData requests.
 const LOOKUP_CHUNK = 40;
 
+// DD02L-CONTFLAG values that mark customizing / system tables.
+const CUSTOMIZING_CLASSES = new Set(['C', 'G', 'E', 'S', 'W']);
+
+// Delivery class A / L, but the rows are definitions a consultant treats as configuration.
+const CONFIG_DESPITE_CLASS = new Set([
+  'T351', 'T351P', 'T415A', 'QDSV', 'QDDR', 'QPRVK', 'TKA03', 'T357G', 'EDIPORT', 'EDPP1',
+]);
+
+// Business / master data in or near the catalogs. Refused even when the DDIC lookup failed.
+const BUSINESS_TABLES = new Set([
+  'RBKP', 'NAST', 'KONH', 'EINE', 'EORD', 'KNMT', 'CSKS', 'CSKT', 'CSLT', 'CABN', 'QINF', 'QMTB',
+]);
+
+// SAP_LANGUAGE (ISO) to the one-character SAP language key stored in SPRAS.
+const SAP_LANGUAGE_KEYS = {
+  EN: 'E', KO: '3', DE: 'D', JA: 'J', ZH: '1', ZF: 'M', FR: 'F', ES: 'S', IT: 'I',
+  PT: 'P', RU: 'R', PL: 'L', NL: 'N', CS: 'C', HU: 'H', TR: 'T', TH: '2',
+};
+
+// Tables whose language key is the data itself (the list of languages): never narrowed by language.
+const ALL_LANGUAGE_TABLES = new Set(['T002']);
+
+/**
+ * Whether a table's rows belong in the configuration cache.
+ * @param {string} table table name
+ * @param {string|undefined} contflag DD02L delivery class; undefined = DDIC not read
+ * @returns {boolean} false for business / master data
+ */
+export function isConfigTable(table, contflag) {
+  if (contflag === undefined) return !BUSINESS_TABLES.has(table);
+  return CUSTOMIZING_CLASSES.has(contflag) || CONFIG_DESPITE_CLASS.has(table);
+}
+
+/**
+ * Language keys to read from language-dependent tables: English plus the system language.
+ * @param {string|null} language SAP_LANGUAGE (ISO code); empty means English
+ * @returns {string[]|null} null when the code is unknown, so no language filter applies
+ */
+export function languageKeys(language) {
+  const iso = String(language || 'EN').trim().toUpperCase();
+  const key = SAP_LANGUAGE_KEYS[iso];
+  return key ? [...new Set(['E', key])] : null;
+}
+
 /**
  * Splits a list into chunks.
  * @template T
@@ -39,8 +83,8 @@ function chunk(list, size) {
  *
  * @param {string[]} names catalog names, upper case
  * @param {Map<string, string>} views view name → base table (DD25L ROOTTAB)
- * @param {Set<string>} tables active table names (DD02L)
- * @returns {Map<string, {table: string|null, via: 'view'|'table'|'strip-prefix'|null}>}
+ * @param {Set<string>|Map<string, string>} tables active table names (DD02L); a Map also carries the delivery class
+ * @returns {Map<string, {table: string|null, via: 'view'|'table'|'strip-prefix'|null, contflag?: string}>}
  *   per catalog name: the table to read (null = not in the DDIC) and how it was found
  */
 export function resolveCatalogNames(names, views, tables) {
@@ -51,6 +95,8 @@ export function resolveCatalogNames(names, views, tables) {
     else if (tables.has(name)) out.set(name, { table: name, via: 'table' });
     else if (name.startsWith('V_') && tables.has(name.slice(2))) out.set(name, { table: name.slice(2), via: 'strip-prefix' });
     else out.set(name, { table: null, via: null });
+    const hit = out.get(name);
+    if (hit.table && tables instanceof Map) hit.contflag = tables.get(hit.table);
   }
   return out;
 }
@@ -93,12 +139,32 @@ export async function resolveDdicNames(client, names) {
   for (const n of names) if (n.startsWith('V_')) candidates.add(n.slice(2));
   for (const root of views.values()) if (root) candidates.add(root);
 
-  const tables = new Set();
+  const tables = new Map();
   for (const part of chunk([...candidates], LOOKUP_CHUNK)) {
     const list = part.map((n) => `'${n}'`).join(',');
-    for (const r of await select(client, `SELECT tabname FROM dd02l WHERE as4local = 'A' AND tabclass IN ('TRANSP','POOL','CLUSTER') AND tabname IN (${list})`)) {
-      tables.add(String(r.TABNAME).trim());
+    for (const r of await select(client, `SELECT tabname, contflag FROM dd02l WHERE as4local = 'A' AND tabclass IN ('TRANSP','POOL','CLUSTER') AND tabname IN (${list})`)) {
+      tables.set(String(r.TABNAME).trim(), r.CONTFLAG === undefined ? undefined : String(r.CONTFLAG).trim());
     }
   }
   return resolveCatalogNames(names, views, tables);
+}
+
+/**
+ * Finds the language key field of each table (DD03L: a key field of type LANG).
+ *
+ * @param {{callTool: Function}} client MCP SDK client
+ * @param {string[]} names table names, whitelisted
+ * @returns {Promise<Map<string, string>>} table to language field; tables without one are absent
+ * @throws {Error} when the DDIC lookup fails
+ */
+export async function resolveLanguageFields(client, names) {
+  const out = new Map();
+  for (const part of chunk(names, LOOKUP_CHUNK)) {
+    const list = part.map((n) => `'${n}'`).join(',');
+    for (const r of await select(client, `SELECT tabname, fieldname FROM dd03l WHERE as4local = 'A' AND keyflag = 'X' AND datatype = 'LANG' AND tabname IN (${list})`)) {
+      const table = String(r.TABNAME).trim();
+      if (!ALL_LANGUAGE_TABLES.has(table)) out.set(table, String(r.FIELDNAME).trim());
+    }
+  }
+  return out;
 }

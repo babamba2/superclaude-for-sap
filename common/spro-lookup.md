@@ -15,7 +15,7 @@ Check for `.sc4sap/work/<activeAlias>/spro-config.json` (alias from `.sc4sap/act
   - Surface the cache timestamp in your reasoning/output (e.g., "config snapshot: 2026-04-13T…")
   - **Do NOT call MCP** to re-fetch tables that already exist in the cache
   - If the user question targets a module that is missing from the cached `modules` map, fall through to Steps 2+3 for that module only
-- Module-specific cache files `.sc4sap/spro-config-{MODULE}.json` are also acceptable if the merged file is absent
+- Module-specific cache files `.sc4sap/spro-config-{MODULE}.json` count too: when a module is in both, the later `timestamp` wins (`spro-query.mjs` does this)
 
 Per-module populated keys typically include: customizing tables, view contents, timestamp, extraction source.
 
