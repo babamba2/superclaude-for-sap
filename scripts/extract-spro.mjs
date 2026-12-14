@@ -24,7 +24,7 @@ import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { resolveDdicNames } from './lib/spro-ddic.mjs';
+import { isConfigTable, languageKeys, resolveDdicNames, resolveLanguageFields } from './lib/spro-ddic.mjs';
 import { resolveArtifactBase, resolveSapEnvPath } from './lib/profile-resolve.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -63,12 +63,12 @@ function isValidTableName(name) {
   return typeof name === 'string' && name.length >= 2 && name.length <= 30 && TABLE_NAME_RE.test(name);
 }
 
-// Resolve active SAP version (S4 | ECC | null) from the active profile's
+// Read an SAP setting (e.g. SAP_VERSION: S4 | ECC) from the active profile's
 // sap.env (multi-profile) or the legacy project sap.env. Used to filter rows
 // in modules whose spro.md has a System column (e.g. MM) so that ECC-only
 // rows are skipped on S/4 and vice versa.
-function resolveSapVersion() {
-  if (process.env.SAP_VERSION) return process.env.SAP_VERSION.trim().toUpperCase();
+function readSapSetting(key) {
+  if (process.env[key]) return process.env[key].trim().toUpperCase();
   const hit = resolveSapEnvPath(process.cwd());
   const fallback = resolve(ROOT, '.sc4sap', 'sap.env');
   const candidates = [];
@@ -77,13 +77,16 @@ function resolveSapVersion() {
   for (const p of candidates) {
     try {
       const text = readFileSync(p, 'utf-8');
-      const m = text.match(/^\s*SAP_VERSION\s*=\s*(.+?)\s*$/m);
+      const m = text.match(new RegExp(`^\\s*${key}\\s*=\\s*(.+?)\\s*$`, 'm'));
       if (m) return m[1].replace(/^["']|["']$/g, '').trim().toUpperCase();
     } catch { /* ignore */ }
   }
   return null;
 }
-const SAP_VERSION = resolveSapVersion();
+const SAP_VERSION = readSapSetting('SAP_VERSION');
+const LANGUAGE_KEYS = languageKeys(readSapSetting('SAP_LANGUAGE'));
+// Rows read per table; a table that reaches it is marked `truncated` in the cache.
+const ROW_CAP = 9999;
 console.log(`[spro] SAP_VERSION: ${SAP_VERSION ?? '(unset — no System-column filtering)'}`);
 
 // Row matches the active system if:
@@ -177,7 +180,7 @@ function parseTablesFromSproMd(modulePath) {
 }
 
 // Query a table via MCP
-async function queryTable(client, tableName) {
+async function queryTable(client, tableName, where = '') {
   // Defense-in-depth: re-validate even if parseTablesFromSproMd was bypassed.
   if (!isValidTableName(tableName)) {
     return { success: false, error: `invalid table name rejected: ${JSON.stringify(tableName)}` };
@@ -186,8 +189,8 @@ async function queryTable(client, tableName) {
     const result = await client.callTool({
       name: 'GetSqlQuery',
       arguments: {
-        sql_query: `SELECT * FROM ${tableName}`,
-        row_number: 9999,
+        sql_query: `SELECT * FROM ${tableName}${where}`,
+        row_number: ROW_CAP,
       },
     });
 
@@ -261,6 +264,7 @@ async function main() {
   const errors = [];
   const unresolved = [];
   const readTargets = new Map(); // table -> { modules, description, catalogNames }
+  const skipped = []; // business / master data: listed in the catalog, never read
   for (const [name, info] of allTables) {
     const hit = resolved.get(name);
     if (!hit?.table) {
@@ -271,6 +275,12 @@ async function main() {
         kind: 'catalog',
         error: 'not in the DDIC — no active view (DD25L) or table (DD02L) by this name; fix configs/<MODULE>/spro.md',
       });
+      continue;
+    }
+    if (!isConfigTable(hit.table, hit.contflag)) {
+      const seen = skipped.find((s) => s.table === hit.table);
+      if (seen) seen.modules = [...new Set([...seen.modules, ...info.modules])];
+      else skipped.push({ table: hit.table, modules: [...info.modules], kind: 'delivery_class', contflag: hit.contflag ?? null });
       continue;
     }
     if (hit.via === 'strip-prefix') {
@@ -287,6 +297,7 @@ async function main() {
   const uniqueCount = readTargets.size;
   console.log(`[spro] Readable tables: ${uniqueCount} · not in the DDIC: ${unresolved.length}`);
   for (const u of unresolved) console.log(`  ? ${u.name} (${u.modules.join(', ')})`);
+  if (skipped.length) console.log(`[spro] Skipped, not customizing data: ${skipped.map((s) => s.table).join(', ')}`);
 
   if (CHECK_ONLY) {
     const check = {
@@ -294,6 +305,7 @@ async function main() {
       system: SAP_VERSION ?? 'unknown',
       resolved: Object.fromEntries([...resolved].map(([n, r]) => [n, r])),
       unresolved,
+      skipped,
     };
     mkdirSync(OUTPUT_DIR, { recursive: true });
     const checkFile = resolve(OUTPUT_DIR, isSingleModule() ? `spro-check-${selectedModules[0]}.json` : 'spro-check.json');
@@ -310,6 +322,16 @@ async function main() {
   let successCount = 0;
   let failCount = 0;
 
+  // Language-dependent tables are narrowed to English and the system language.
+  let languageFields = new Map();
+  if (LANGUAGE_KEYS) {
+    try {
+      languageFields = await resolveLanguageFields(client, tableNames);
+    } catch (e) {
+      console.warn(`[spro] Language fields not read (${e.message}) — reading all languages`);
+    }
+  }
+
   for (let i = 0; i < tableNames.length; i += BATCH_SIZE) {
     const batch = tableNames.slice(i, i + BATCH_SIZE);
     const batchNum = Math.floor(i / BATCH_SIZE) + 1;
@@ -318,8 +340,14 @@ async function main() {
 
     const batchResults = await Promise.all(
       batch.map(async (tableName) => {
-        const result = await queryTable(client, tableName);
-        return { tableName, result };
+        const field = languageFields.get(tableName);
+        if (field) {
+          const list = LANGUAGE_KEYS.map((k) => `'${k}'`).join(',');
+          const narrowed = await queryTable(client, tableName, ` WHERE ${field} IN (${list})`);
+          // No row in these languages, or the filter was refused: read the table whole.
+          if (narrowed.success && narrowed.rows.length) return { tableName, result: { ...narrowed, languages: LANGUAGE_KEYS } };
+        }
+        return { tableName, result: await queryTable(client, tableName) };
       })
     );
 
@@ -332,9 +360,11 @@ async function main() {
           total_rows: result.total_rows,
           columns: result.columns,
           rows: result.rows,
+          truncated: result.rows.length >= ROW_CAP,
+          languages: result.languages,
         };
         successCount++;
-        console.log(`  ✓ ${tableName}: ${result.total_rows} rows`);
+        console.log(`  ✓ ${tableName}: ${result.total_rows} rows${result.rows.length >= ROW_CAP ? ' (truncated)' : ''}`);
       } else {
         errors.push({ table: tableName, modules: info.modules, error: result.error });
         failCount++;
@@ -358,6 +388,8 @@ async function main() {
           // Present only when the catalog names a view: consultants see which IMG entry it came from.
           ...(catalogName !== tableName ? { catalog_name: catalogName } : {}),
           total_rows: results[tableName].total_rows,
+          ...(results[tableName].truncated ? { truncated: true } : {}),
+          ...(results[tableName].languages ? { languages: results[tableName].languages } : {}),
           data: results[tableName].rows,
         };
       }
@@ -371,12 +403,15 @@ async function main() {
     system: SAP_VERSION ?? 'unknown',
     modules: moduleResults,
     errors,
+    skipped,
     summary: {
       modules_processed: selectedModules.length,
       tables_success: successCount,
       tables_failed: failCount,
       total_tables: uniqueCount,
       catalog_not_in_ddic: unresolved.length,
+      tables_skipped_not_customizing: skipped.length,
+      tables_truncated: Object.values(results).filter((r) => r.truncated).length,
     },
   };
 

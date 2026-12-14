@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Fixed
+
+- SPRO extraction read business and master data tables named in the catalogs (e.g. invoice headers, condition records, info records). Only customizing tables (DD02L delivery class C / G / E / S / W, plus a short list of definition tables) are read now; the rest are listed under `skipped`.
+- MM catalog: added the purchasing release strategy tables (`T16FG`, `T16FC`, `T16FB`, `T16FS`, `T16FV` and texts). House bank accounts are no longer listed (refused by the blocklist).
+- A table cut at the row cap is marked `truncated`, and `spro-query.mjs` says so. Language-dependent tables are read in English and the system language only.
+- `ask-consultant`: says when the system has no SPRO cache and how to create it.
+- `spro-query.mjs`: after one module was extracted again, the older merged cache no longer hides it (the later snapshot is read).
+
 ## [1.3.1] — 2026-12-11
 
 ### Fixed

@@ -43,9 +43,20 @@
 | Define Item Categories for PO | ECC/S4 | V_T163 | PO Item Categories definition (K, L, D, B...) / 구매 오더 항목 범주 정의 (K, L, D, B...) |
 | Define Account Assignment Categories | ECC/S4 | V_T163K | Account Assignment Categories definition (K=Cost Center, P=Project...) / 계정 배정 범주 정의 (K=Cost Center, P=Project...) |
 | Set Tolerance Limits for PO | ECC/S4 | T169G | Tolerance Limits for PO / 구매 오더 허용 오차 한도 설정 |
-| Define Release Procedures (PO) | ECC/S4 | T16FK | PO Release Procedures definition / 구매 오더 릴리즈 절차 정의 |
+| Define Release Groups | ECC/S4 | T16FG | Release groups (PO / PR) / 릴리스 그룹 |
+| Define Release Codes | ECC/S4 | T16FC | Release codes / 릴리스 코드 |
+| Define Release Indicators | ECC/S4 | T16FB | Release indicators of purchasing documents / 릴리스 지시자 |
+| Define Release Strategies | ECC/S4 | T16FS | Release strategies and their release code sequence / 릴리스 전략과 승인 코드 순서 |
+| Define Release Prerequisites | ECC/S4 | T16FV | Release prerequisites between codes / 릴리스 전제조건 |
+| Define Release Statuses | ECC/S4 | T16FK | Release statuses / 릴리스 상태 |
+| Release Group Texts | ECC/S4 | T16FH | Descriptions of release groups / 릴리스 그룹 텍스트 |
+| Release Code Texts | ECC/S4 | T16FD | Descriptions of release codes / 릴리스 코드 텍스트 |
+| Release Strategy Texts | ECC/S4 | T16FT | Descriptions of release strategies / 릴리스 전략 텍스트 |
+| Release Indicator Texts | ECC/S4 | T16FE | Descriptions of release indicators / 릴리스 지시자 텍스트 |
 | Configure Conditions for Purchasing | ECC/S4 | T685 | Conditions for Purchasing / 구매 조건 설정 |
 | Define Price Determination Schema | ECC/S4 | T683 | Price Determination Schema definition / 가격 결정 스키마 정의 |
+
+The conditions that pick a release strategy (value, purchasing group, plant …) are classification data (class type 032), not in these tables — check them in CL24N.
 
 ## Inventory Management
 | Config Name | System | Table/View | Description |
@@ -61,5 +72,5 @@
 |------------|--------|-----------|-------------|
 | Configure Tolerance Limits (LIV) | ECC/S4 | T169G | Invoice Verification Tolerance Limits / 송장 검증 허용 오차 한도 |
 | Define Blocking Reasons (LIV) | ECC/S4 | T169L | Invoice Blocking Reasons definition / 송장 블록 이유 정의 |
-| Configure Automatic Settlement | ECC/S4 | RBKP | Automatic Settlement configuration / 자동 정산 설정 |
+| Configure Automatic Settlement | ECC/S4 | - | Automatic Settlement configuration / 자동 정산 설정 |
 | Define Tax Codes for Purchasing | ECC/S4 | V_T059Z | Tax Codes for Purchasing definition / 구매용 세금 코드 정의 |

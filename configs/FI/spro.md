@@ -37,7 +37,7 @@
 | Configure Automatic Payment Program | V_T042 | Automatic Payment Program configuration / 자동 지급 프로그램 설정 |
 | Define Payment Methods | T042Z | Payment Methods definition / 지급 방법 정의 |
 | Define House Banks | V_T012 | House Banks definition / 주거래 은행 정의 |
-| Define Bank Accounts | V_T012K | Bank Accounts definition / 은행 계좌 정의 |
+| Define Bank Accounts | - | Bank Accounts definition / 은행 계좌 정의 |
 
 ## Accounts Receivable (AR)
 | Config Name | Table/View | Description |

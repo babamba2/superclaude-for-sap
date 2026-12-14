@@ -6,7 +6,7 @@
 |------------|-----------|-------------|
 | Define Company Code for TR | V_T001 | Company Code definition for TR / TR용 회사코드 정의 |
 | Define House Banks | V_T012 | House Bank definition / 주거래 은행 정의 |
-| Define Bank Accounts | V_T012K | Bank Account definition / 은행 계좌 정의 |
+| Define Bank Accounts | - | Bank Account definition / 은행 계좌 정의 |
 | Assign Bank Accounts to G/L Accounts | T012B | Assign Bank Accounts to G/L Accounts / 은행 계좌를 G/L 계정에 배정 |
 | Define Business Areas for TR | TGSB | Business Area definition for TR / TR용 사업 영역 정의 |
 

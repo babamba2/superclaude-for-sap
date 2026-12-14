@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error — plain ESM script without type declarations
-import { resolveCatalogNames, resolveDdicNames } from '../../scripts/lib/spro-ddic.mjs';
+import { isConfigTable, languageKeys, resolveCatalogNames, resolveDdicNames, resolveLanguageFields } from '../../scripts/lib/spro-ddic.mjs';
 
 describe('resolveCatalogNames', () => {
   const views = new Map([['V_T001', 'T001'], ['V_TVKOV', 'TVKOV_X']]);
@@ -75,5 +75,64 @@ describe('resolveDdicNames', () => {
 
   it('throws the server message when a DDIC read is refused', async () => {
     await expect(resolveDdicNames(fakeClient({}, [], true), ['V_T001'])).rejects.toThrow('table read refused');
+  });
+});
+
+describe('isConfigTable', () => {
+  it('keeps customizing and system delivery classes', () => {
+    for (const flag of ['C', 'G', 'E', 'S', 'W']) expect(isConfigTable('T16FS', flag)).toBe(true);
+  });
+
+  it('drops business and master data', () => {
+    expect(isConfigTable('RBKP', 'A')).toBe(false);
+    expect(isConfigTable('KALKU', '')).toBe(false);
+  });
+
+  it('keeps the listed definition tables of class A or L', () => {
+    expect(isConfigTable('T351', 'A')).toBe(true);
+    expect(isConfigTable('T415A', 'L')).toBe(true);
+  });
+
+  it('still refuses known business tables when the DDIC was not read', () => {
+    expect(isConfigTable('RBKP', undefined)).toBe(false);
+    expect(isConfigTable('T001', undefined)).toBe(true);
+  });
+
+  it('gets the delivery class through resolveCatalogNames', () => {
+    const r = resolveCatalogNames(['RBKP'], new Map(), new Map([['RBKP', 'A']]));
+    expect(r.get('RBKP')).toEqual({ table: 'RBKP', via: 'table', contflag: 'A' });
+  });
+});
+
+describe('languageKeys', () => {
+  it('reads English plus the system language', () => {
+    expect(languageKeys('KO')).toEqual(['E', '3']);
+    expect(languageKeys('en')).toEqual(['E']);
+    expect(languageKeys(null)).toEqual(['E']);
+  });
+
+  it('applies no filter for an unknown code', () => {
+    expect(languageKeys('XX')).toBeNull();
+  });
+});
+
+describe('resolveLanguageFields', () => {
+  it('maps tables with a language key to that field', async () => {
+    const sqls: string[] = [];
+    const client = {
+      async callTool({ arguments: args }: { arguments: { sql_query: string } }) {
+        sqls.push(args.sql_query);
+        return { content: [{ type: 'text', text: JSON.stringify({ rows: [{ TABNAME: 'T16FD', FIELDNAME: 'SPRAS' }] }) }] };
+      },
+    };
+    const r = await resolveLanguageFields(client, ['T16FD', 'T16FS']);
+    const own = {
+      async callTool() {
+        return { content: [{ type: 'text', text: JSON.stringify({ rows: [{ TABNAME: 'T002', FIELDNAME: 'SPRAS' }] }) }] };
+      },
+    };
+    expect((await resolveLanguageFields(own, ['T002'])).size).toBe(0);
+    expect([...r]).toEqual([['T16FD', 'SPRAS']]);
+    expect(sqls[0]).toContain("keyflag = 'X' AND datatype = 'LANG'");
   });
 });

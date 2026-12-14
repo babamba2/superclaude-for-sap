@@ -76,6 +76,40 @@ describe('spro-query', () => {
     expect(r.stdout).toContain('MM\tspro=none\tcustomizations=none');
   });
 
+  it('reads the later snapshot when a module was extracted again', () => {
+    const base = join(project, '.sc4sap', 'work', 'DEV1');
+    const doc = (timestamp: string, table: string) =>
+      JSON.stringify({ timestamp, modules: { CO: { [table]: { total_rows: 0, data: [] } } } });
+    writeFileSync(join(base, 'spro-config.json'), doc('2026-11-01T00:00:00Z', 'TKA01'));
+    writeFileSync(join(base, 'spro-config-CO.json'), doc('2026-11-02T00:00:00Z', 'CSKA'));
+    const r = run(['--module', 'CO']);
+    rmSync(join(base, 'spro-config.json'));
+    expect(r.stdout).toContain('CSKA');
+    expect(r.stdout).not.toContain('TKA01');
+  });
+
+  it('does not let an empty module from a failed extraction hide the merged cache', () => {
+    const base = join(project, '.sc4sap', 'work', 'DEV1');
+    writeFileSync(join(base, 'spro-config.json'), JSON.stringify({
+      timestamp: '2026-11-01T00:00:00Z', modules: { PP: { T399X: { total_rows: 0, data: [] } } },
+    }));
+    writeFileSync(join(base, 'spro-config-PP.json'), JSON.stringify({ timestamp: '2026-11-02T00:00:00Z', modules: { PP: {} } }));
+    const r = run(['--module', 'PP']);
+    rmSync(join(base, 'spro-config.json'));
+    expect(r.stdout).toContain('T399X');
+  });
+
+  it('says when a cached table was cut at the row cap', () => {
+    const base = join(project, '.sc4sap', 'work', 'DEV1');
+    writeFileSync(join(base, 'spro-config-FI.json'), JSON.stringify({
+      timestamp: '2026-11-01T00:00:00Z',
+      modules: { FI: { SKA1: { total_rows: 1, truncated: true, languages: ['E'], data: [{ SAKNR: '1' }] } } },
+    }));
+    const r = run(['--module', 'FI', '--table', 'SKA1']);
+    expect(r.stdout).toContain('TRUNCATED');
+    expect(r.stdout).toContain('language keys cached: E');
+  });
+
   it('exits 2 when the module has no cache', () => {
     const r = run(['--module', 'MM']);
     expect(r.status).toBe(2);

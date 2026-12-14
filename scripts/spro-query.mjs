@@ -61,13 +61,18 @@ export function loadModule(cwd, module) {
   const bases = [resolveArtifactBase(cwd), join(resolveWorkspaceRoot(cwd), '.sc4sap')];
   const names = ['spro-config.json', `spro-config-${module}.json`];
   for (const base of bases) {
+    let newest = null;
     for (const name of names) {
       const file = join(base, name);
       if (!existsSync(file)) continue;
       const doc = JSON.parse(readFileSync(file, 'utf8'));
       const tables = doc?.modules?.[module];
-      if (tables) return { file, timestamp: doc.timestamp || '', tables };
+      // A module extracted again writes its own file: the later snapshot wins over the merged cache.
+      const timestamp = doc?.timestamp || '';
+      // An empty module (every read failed) does not count.
+      if (tables && Object.keys(tables).length && (!newest || timestamp > newest.timestamp)) newest = { file, timestamp, tables };
     }
+    if (newest) return newest;
   }
   return null;
 }
@@ -106,7 +111,7 @@ export function run(opts, print = console.log) {
   if (!opts.table) {
     for (const [k, v] of entries) {
       const rows = v.total_rows ?? (Array.isArray(v.data) ? v.data.length : 0);
-      print(`${k}\t${rows}\t${String(v.description || '').slice(0, 90)}`);
+      print(`${k}\t${rows}${v.truncated ? ' (truncated)' : ''}\t${String(v.description || '').slice(0, 90)}`);
     }
     return 0;
   }
@@ -116,6 +121,8 @@ export function run(opts, print = console.log) {
     print(`table ${opts.table} not cached for ${opts.module} — read it via MCP per common/spro-lookup.md Step 3`);
     return 0;
   }
+  if (t.truncated) print(`# TRUNCATED: the cache holds only the first ${t.data.length} rows of ${opts.table} — a missing row does not mean it is not configured`);
+  if (t.languages) print(`# language keys cached: ${t.languages.join(', ')}`);
   const terms = parseWhere(opts.where);
   const rows = t.data.filter((r) => matchRow(r, terms));
   const allFields = rows.length ? Object.keys(rows[0]) : Object.keys(t.data[0] || {});
