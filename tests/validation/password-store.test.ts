@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { macDialogArgs, readMacDialogResult } from '../../scripts/lib/password-prompt.mjs';
+import { macDialogArgs, parseWindowsResult, readMacDialogResult } from '../../scripts/lib/password-prompt.mjs';
 import { PasswordStoreError, storeSapPassword } from '../../scripts/lib/password-store.mjs';
 
 // Every CLI run here goes through the fake platform / keyring / window of the preload,
@@ -23,7 +23,7 @@ const identity = { tier: 'DEV', host: 'https://dev.example:44300', client: '100'
 let home: string;
 const temps: string[] = [];
 
-type Fake = { platform: string; keyring: 'ok' | 'fail' | 'missing'; prompt?: string; cwd?: string };
+type Fake = { platform: string; keyring: 'ok' | 'fail' | 'missing'; prompt?: string; user?: string; cwd?: string };
 const run = (args: string[], fake: Fake, stdin?: unknown) =>
   spawnSync(process.execPath, ['--import', PRELOAD, CLI, ...args], {
     cwd: fake.cwd ?? home,
@@ -35,6 +35,7 @@ const run = (args: string[], fake: Fake, stdin?: unknown) =>
       SC4SAP_FAKE_PLATFORM: fake.platform,
       SC4SAP_FAKE_KEYRING: fake.keyring,
       SC4SAP_FAKE_PROMPT: fake.prompt ?? '',
+      ...(fake.user === undefined ? {} : { SC4SAP_FAKE_USER: fake.user }),
     },
     encoding: 'utf8',
   });
@@ -166,6 +167,66 @@ describe('password store on linux — plaintext fallback kept', () => {
     const r = run(['set-password', 'L-OK'], { platform: 'darwin', keyring: 'ok', prompt: '' });
     expect(r.status).toBe(2);
     expect(r.stderr).toContain('password entry cancelled');
+  });
+});
+
+describe('SAP user and password in one window', () => {
+  const { username: _u, ...noUser } = identity;
+
+  it('add with usernamePrompt takes the user from the window and reports it', () => {
+    const r = run(['add'], { platform: 'win32', keyring: 'ok', prompt: 'Both1!', user: 'hong01' }, { alias: 'W-ASK', usernamePrompt: true, ...noUser });
+    expect(r.status, r.stderr).toBe(0);
+    expect(JSON.parse(r.stdout)).toMatchObject({ ok: true, username: 'HONG01', passwordStored: 'keychain' });
+    expect(r.stdout).not.toContain('Both1!');
+    expect(envOf('W-ASK')).toMatch(/^SAP_USERNAME=HONG01$/m);
+    expect(envOf('W-ASK')).toMatch(/^SAP_PASSWORD=keychain:sc4sap\/W-ASK\/HONG01$/m);
+    expect(envOf('W-ASK')).not.toContain('Both1!');
+  });
+
+  it('a closed window or an unusable user name creates nothing', () => {
+    const closed = run(['add'], { platform: 'win32', keyring: 'ok', prompt: '' }, { alias: 'W-ASK-X', usernamePrompt: true, ...noUser });
+    expect(closed.status).toBe(2);
+    expect(closed.stderr).toContain('password entry cancelled');
+    const bad = run(['add'], { platform: 'win32', keyring: 'ok', prompt: 'p', user: 'two words' }, { alias: 'W-ASK-Y', usernamePrompt: true, ...noUser });
+    expect(bad.status).toBe(2);
+    expect(existsSync(profileDir('W-ASK-X'))).toBe(false);
+    expect(existsSync(profileDir('W-ASK-Y'))).toBe(false);
+  });
+
+  it('usernamePrompt refuses a username or password sent along', () => {
+    const r = run(['add'], { platform: 'win32', keyring: 'ok', prompt: 'p' }, { alias: 'W-ASK-Z', usernamePrompt: true, ...identity });
+    expect(r.status).toBe(2);
+    expect(existsSync(profileDir('W-ASK-Z'))).toBe(false);
+  });
+
+  it('set-password --ask-user changes user and password together; Enter keeps the user', () => {
+    const r = run(['set-password', 'W-ASK', '--ask-user'], { platform: 'win32', keyring: 'ok', prompt: 'New1!', user: 'kim02' });
+    expect(r.status, r.stderr).toBe(0);
+    expect(JSON.parse(r.stdout)).toMatchObject({ ok: true, username: 'KIM02' });
+    expect(envOf('W-ASK')).toMatch(/^SAP_USERNAME=KIM02$/m);
+    expect(envOf('W-ASK')).toMatch(/^SAP_PASSWORD=keychain:sc4sap\/W-ASK\/KIM02$/m);
+    const keep = run(['set-password', 'W-ASK', '--ask-user'], { platform: 'win32', keyring: 'ok', prompt: 'New2!' });
+    expect(JSON.parse(keep.stdout).username).toBe('KIM02');
+  });
+
+  it('a refused store leaves sap.env as it was', () => {
+    const before = envOf('W-ASK');
+    const r = run(['set-password', 'W-ASK', '--ask-user'], { platform: 'win32', keyring: 'fail', prompt: 'p', user: 'lee03' });
+    expect(r.status).toBe(5);
+    expect(envOf('W-ASK')).toBe(before);
+  });
+
+  it('the Windows hand-off line decodes the password and the user', () => {
+    const b = (s: string) => Buffer.from(s, 'utf8').toString('base64');
+    expect(parseWindowsResult(`OK:${b('pä:ss')}`, false)).toBe('pä:ss');
+    expect(parseWindowsResult(`OK:${b('pä:ss')}:${b('HONG01')}`, true)).toEqual({ username: 'HONG01', password: 'pä:ss' });
+    expect(parseWindowsResult(`OK:${b('pw')}:`, true)).toBeNull();
+  });
+
+  it('the macOS user step is a visible dialog with the default answer as argv', () => {
+    const args = macDialogArgs('t', 'm', { visible: true, answer: 'HONG01' });
+    expect(args.slice(-3)).toEqual(['t', 'm', 'HONG01']);
+    expect(args.join(' ')).not.toContain('hidden answer');
   });
 });
 

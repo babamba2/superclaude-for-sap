@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added
+
+- **One window for SAP ID and password:** `password-prompt.mjs` gains `promptCredentials` (the masked password window first asks the SAP user, checked against the user-name rule, then the password). `sap-profile-cli add` takes `usernamePrompt` and returns the `username` it got; `set-password <alias> --ask-user` changes user and password together. The password still goes only from the window to the OS store.
+
 ## [1.3.4] — 2026-12-15
 
 ### Added
