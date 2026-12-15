@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [1.3.4] — 2026-12-15
+
+### Added
+
+- **Team rules:** Markdown files in the project's `.sc4sap/rules/` are added to the context at session start and after a compact, in file-name order, capped at 12,000 characters.
+- **Working rules** in the session-start reminder: stop and re-plan when a tool result breaks a step's premise (no SAP write on a broken premise); one self-check before an SAP write outside a skill, at most 2 rounds; no extra self-check or reviewer inside skills with their own QA (create-program, create-object, program-test, analyze-code, config-to-document, smartform-from-pdf).
+
 ## [1.3.3] — 2026-12-14
 
 ### Fixed

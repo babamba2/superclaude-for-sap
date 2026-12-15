@@ -100,6 +100,13 @@ Current plugin version: 1.3.0.
 
 New to the tools? Follow the step-by-step guide: [install guide](https://sc4sap.dev/install-guide.html) (Korean, with the Basis prerequisites) or [Getting Started](docs/GETTING-STARTED.md) (English).
 
+### Team rules
+
+Put short team rules (naming, forbidden tables, TR rules, client rules) as Markdown files in `.sc4sap/rules/` of your project and share them through git.
+At every session start, and again after a compact, the plugin adds them to Claude's context in file-name order (use `10-naming.md`, `20-tables.md` to set the order).
+The total is capped at 12,000 characters; the rest is cut with a note. The user's explicit instruction still wins over a team rule.
+No `.sc4sap/rules/` folder means nothing is added.
+
 ## Just talk to it
 
 You do not need slash commands. Claude picks the right skill from your sentence.

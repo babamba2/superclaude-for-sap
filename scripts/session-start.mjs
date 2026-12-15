@@ -48,6 +48,16 @@ async function main() {
 ---
 `);
 
+    // Working rules for every session: adapt to tool results, self-check
+    // before an ad hoc SAP write, and no second check on top of a skill's own QA.
+    messages.push(`<system-reminder>
+[SC4SAP] Working rules:
+1. Act on what you observe (ReAct / re-plan): after each tool result check it against what the step assumed. When it breaks a premise — an empty or unexpected result, data from a client other than the intended one, a transport locked by someone else or already released, an object inactive or locked in another request, a failed syntax check or activation, a sub-agent that failed — do not carry on with the old plan: stop that line, say in one sentence what the result changed, and declare the plan again with every step that still remains. Never write to SAP on a premise a result has just contradicted.
+2. Self-check before an SAP write (reflection): before creating, changing or activating ABAP source or customizing OUTSIDE a skill that has its own QA/review, check the draft once: syntax check where a tool offers one, the team rules and naming, and the target system / client / TR. Fix what fails and check again, at most 2 rounds; then do the write (under the usual approval), or report what still fails.
+3. No double verification: while a skill with its own QA / review / verification phase runs (create-program, create-object, program-test, analyze-code, config-to-document, smartform-from-pdf), that phase IS the check: do not add rule 2 or an extra reviewer agent on top of it.
+</system-reminder>
+`);
+
     const router = skillRouterDigest();
     if (router) messages.push(`<system-reminder>\n${router}\n</system-reminder>\n`);
 
