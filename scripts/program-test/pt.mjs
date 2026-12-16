@@ -23,7 +23,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ledgerPath, projectRoot } from '../evidence/lib.mjs';
-import { readActiveConfigJson, readActiveSapEnv, resolveArtifactBase } from '../lib/profile-resolve.mjs';
+import { readActiveAlias, readActiveConfigJson, readActiveSapEnv, resolveArtifactBase } from '../lib/profile-resolve.mjs';
 import { activePath } from './pt-capture.mjs';
 import {
   abapRows, buildHarness, buildMutant, buildTamper, checkCases, checkExpected, checkPlan, decide, evidenceLines,
@@ -59,6 +59,38 @@ function runDir() {
 const stateOf = (d) => readJson(join(d, 'state.json'), null);
 const saveState = (d, s) => writeJson(join(d, 'state.json'), s);
 const fileText = (f) => (existsSync(f) ? readFileSync(f, 'utf-8') : null);
+
+/**
+ * The folder the sc4sap MCP server reads `source_file` from — the same rule as bridge/mcp-server.cjs:
+ * MCP_OUTPUT_DIR, else <root>/.sc4sap/work/<alias>/mcp-output, else <root>/.sc4sap/work/mcp-output.
+ * @param {string} root project root the MCP server runs in
+ * @returns {string} absolute folder path
+ */
+function mcpOutputDir(root) {
+  if (process.env.MCP_OUTPUT_DIR) return resolve(process.env.MCP_OUTPUT_DIR);
+  const alias = readActiveAlias(root) || '';
+  // same alias check as the server: one plain folder name
+  return /^[A-Za-z0-9._-]+$/.test(alias) && alias !== '.' && alias !== '..'
+    ? join(root, '.sc4sap', 'work', alias, 'mcp-output')
+    : join(root, '.sc4sap', 'work', 'mcp-output');
+}
+
+/**
+ * Writes the upload copy of a generated harness / mutant / tamper program where the MCP server accepts it
+ * as `source_file` (a mutant copies a whole include, too long to paste as source_code). The copy is not
+ * trusted: the verdict compares the ledger's upload hash with the sha in state.json.
+ * @param {string} root project root
+ * @param {string} name program name
+ * @param {string} src program source
+ * @returns {string} absolute path of the copy
+ */
+function writeUploadCopy(root, name, src) {
+  const dir = join(mcpOutputDir(root), 'program-test');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${name.replace(/\//g, '#')}.abap`);
+  writeFileSync(file, src, 'utf-8');
+  return file;
+}
 
 function sources(d) {
   const dir = join(d, 'src');
@@ -183,11 +215,13 @@ switch (cmd) {
     mkdirSync(join(d, 'harness'), { recursive: true });
     const file = join(d, 'harness', `${s.names.harness}.abap`);
     writeFileSync(file, src, 'utf-8');
-    s.harness = { name: s.names.harness, sha: srcSha(src), file, test_class_sha: srcSha(tc) };
+    const upload = writeUploadCopy(s.root || projectRoot(), s.names.harness, src);
+    s.harness = { name: s.names.harness, sha: srcSha(src), file, upload, test_class_sha: srcSha(tc) };
     s.mutants = [];
     s.tamper = null;
     saveState(d, s);
     console.log(`harness ${s.names.harness} → ${file}`);
+    console.log(`upload: UpdateProgram source_file ${upload}`);
     break;
   }
   case 'mutants': {
@@ -198,6 +232,7 @@ switch (cmd) {
     const H = readFileSync(s.harness.file, 'utf-8');
     if (srcSha(H) !== s.harness.sha) die('harness file changed after it was generated — run pt.mjs harness again', 1);
     const srcs = sources(d);
+    const root = s.root || projectRoot();
     const hSrcs = { ...srcs, [s.program]: H };
     const cites = (cases.cases || []).filter((c) => c.testable !== false).flatMap((c) => c.source || []);
     const cands = mutationCandidates(hSrcs, cites);
@@ -207,17 +242,19 @@ switch (cmd) {
       const src = buildMutant(H, name, m, srcs, s.program);
       const file = join(d, 'harness', `${name}.abap`);
       writeFileSync(file, src, 'utf-8');
-      s.mutants.push({ name, include: m.include, line: m.line, before: m.before, after: m.after, sha: srcSha(src), file });
+      const upload = writeUploadCopy(root, name, src);
+      s.mutants.push({ name, include: m.include, line: m.line, before: m.before, after: m.after, sha: srcSha(src), file, upload });
     });
     const t = buildTamper(H, s.names.tamper, cases, expected);
     if (t) {
       const file = join(d, 'harness', `${s.names.tamper}.abap`);
       writeFileSync(file, t.source, 'utf-8');
-      s.tamper = { name: s.names.tamper, case: t.case, method: t.method, value: t.value, sha: srcSha(t.source), file };
+      const upload = writeUploadCopy(root, s.names.tamper, t.source);
+      s.tamper = { name: s.names.tamper, case: t.case, method: t.method, value: t.value, sha: srcSha(t.source), file, upload };
     }
     saveState(d, s);
-    for (const m of s.mutants) console.log(`mutant ${m.name}: ${m.include}:${m.line}  ${m.before}  →  ${m.after}`);
-    console.log(t ? `tamper ${s.names.tamper}: ${t.case} expected ${JSON.stringify(t.value)} changed` : 'tamper: no expected literal found in a case method');
+    for (const m of s.mutants) console.log(`mutant ${m.name}: ${m.include}:${m.line}  ${m.before}  →  ${m.after}\n  upload: UpdateProgram source_file ${m.upload}`);
+    console.log(t ? `tamper ${s.names.tamper}: ${t.case} expected ${JSON.stringify(t.value)} changed\n  upload: UpdateProgram source_file ${s.tamper.upload}` : 'tamper: no expected literal found in a case method');
     if (!cands.length) console.log('no mutant: the cited source lines hold no condition — cite the IF / WHERE / CHECK lines the cases exercise');
     process.exit(cands.length && t ? 0 : 1);
   }
