@@ -39,8 +39,8 @@ Every extra turn re-reads the whole conversation, so turns cost more than the so
 
 | Situation | Mode | Turns |
 |---|---|---|
-| Exact current text of the changed lines is known (written in this run, quoted by a finding, read earlier) | **`source_patches`** — one `Update*` call | 1 |
-| Second and later uploads of an object written earlier in the same run via its file (its file is already there) | **patch** — `Edit` + upload in one message, no fetch, no read | 1 |
+| Exact current text of the changed lines is known (written, quoted by a finding or read from SAP in this conversation) | **`source_patches`** — one `Update*` call | 1 |
+| Second and later uploads of an object written or fetched earlier in this conversation via its file (its file is already there) | **patch** — `Edit` + upload in one message, no fetch, no read | 1 |
 | Existing objects (one or several changed together: review fixes, Phase 6 fix lists, activation-error fixes) whose **combined source in characters ≥ 0.2 × the conversation's tokens** (200k-token main thread → 40 000 characters; 40k-token sub-agent → 8 000) | **patch, batched** — one `sap-batch` fetch for all, one message of `Read`s, one message of every `Edit` + every upload | 3 for any number of objects |
 | Existing objects below that size | `source_code` | 1 |
 | New object, first upload (the whole source is new text anyway) — write it to `<MCP output dir>/src/<name>.<kind>.abap` with `Write` and upload with `source_file`, so later fixes need no fetch | `source_file` (written) | 1 |
@@ -48,16 +48,17 @@ Every extra turn re-reads the whole conversation, so turns cost more than the so
 
 ## Steps
 
-1. **Fetch to file** — skip when the file is already there from this run. One object: the read tool with `output: "file"` — `GetProgram` / `GetInclude` / `GetClass` / `GetInterface` / `GetFunctionModule` / `GetProgFullCode` (programs with includes); the answer carries the absolute `path` (or `code_objects[].path`). Two or more objects: one batch, one line per object (read tools only):
+1. **Fetch to file** — skip only when this conversation already fetched or wrote the file (see **Fresh source** below); a file left from an earlier conversation does not count, fetch again. One object: the read tool with `output: "file"` — `GetProgram` / `GetInclude` / `GetClass` / `GetInterface` / `GetFunctionModule` / `GetProgFullCode` (programs with includes); the answer carries the absolute `path` (or `code_objects[].path`). Two or more objects: one batch, one line per object (read tools only):
    `node "<PLUGIN_ROOT>/scripts/lib/sap-batch.mjs" --tool GetProgram --each "<A>,<B>,…" --keys program_name --args '{"output":"file"}' --pick path`
    (`GetInclude` → `--keys include_name`, `GetClass` → `--keys class_name`; the `OK` line carries the path).
 2. **Read** the files in **one message** (only the relevant part of a large one — `offset` / `limit`).
 3. **Edit + upload in one message**: every `Edit` (only `old_string` → `new_string`, a few lines of context; several changes → several `Edit` calls, never a re-`Write`), then every upload with the usual tool and `source_file: "<absolute path>"` instead of `source_code` (same transport, same `activate` flag). The calls run in the order sent, so each upload sends the edited file. The path must be **absolute** and inside the MCP output directory or the profile work folder (`<project>/.sc4sap/work/<alias>/`); the server refuses anything else, and the plugin's blocklist hook refuses a path it cannot read (it scans the uploaded source as before).
-4. **Next fix** → `Edit` the same file and upload, again in one message. Do not fetch again unless someone else may have changed the object (then step 1).
+4. **Next fix** in the same conversation → `Edit` the same file and upload, again in one message. Fetch again (step 1) when the user says the object was changed in SAP (SE38 / SE80 / another developer), or a patch / upload / activation error suggests the saved source differs from the file.
 
 ## Rules
 
-- One file per object, kept for the whole run. Never edit a file in `src/` that another run or agent is editing.
+- **Fresh source.** A "run" here is the current conversation. The first change to an existing object in a conversation starts from SAP's current source: fetch it to file (step 1) even when `mcp-output/src/` already holds a file for it — the fetch overwrites that path, so the file then is SAP's version. Another developer may have changed the object in SAP GUI since an earlier conversation saved it, and an upload of the old file (`source_code` or `source_file`) overwrites that change without a warning; nothing in the upload compares versions. Never take a whole source or an `old_string` from a file of an earlier conversation. `source_patches` with an `old_string` read in this conversation is safe (it is applied to the newest saved version, and a changed line refuses the call).
+- One file per object, kept for the whole conversation. Never edit a file in `src/` that another run or agent is editing.
 - Line endings: keep what the file has. `Edit` matches exact text — copy `old_string` from the file you just read, never from memory.
 - `source_code`, `source_file` and `source_patches` are exclusive → the server refuses a mix. Pick one.
 - Evidence is unchanged: the evidence ledger hashes the file's text (`source_sha256`, plus `source_file`), the blocklist hook scans it, the tier guard and transport rules apply to the call as before.

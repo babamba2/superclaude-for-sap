@@ -26,15 +26,20 @@
  *                       username, password, description?, language?,
  *                       systemType?, version?, abapRelease?, industry?,
  *                       activeModules?, copyFrom?, passwordPrompt?,
- *                       connection?, country?}
+ *                       usernamePrompt?, connection?, country?}
+ *                       usernamePrompt=true (no username / password sent):
+ *                       one window asks the SAP user, then the password;
+ *                       the success JSON reports `username`
  *                       → create profile dir. connection=offline: no host,
  *                       client, user or password (no SAP connection; the
  *                       MCP bridge stays down — common/offline-mode.md)
  *   set-connection <online|offline> [<alias>]
  *                     — flip SAP_CONNECTION in sap.env + config.json;
  *                       online needs SAP_URL in the profile env
- *   set-password <alias> — open the masked dialog, store the new password in
- *                       the OS keychain, point SAP_PASSWORD at it
+ *   set-password <alias> [--ask-user] — open the masked dialog, store the new
+ *                       password in the OS keychain, point SAP_PASSWORD at it;
+ *                       --ask-user asks the SAP user in the same window first
+ *                       and writes SAP_USERNAME too
  *   set-blocklist <strict|standard|minimal|custom|off> [<alias>]
  *                     — set `blocklistProfile` (L3 PreToolUse hook) in the
  *                       active (or given) profile's config.json; `off`
@@ -67,7 +72,7 @@ import {
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { promptPassword } from './lib/password-prompt.mjs';
+import { promptCredentials, promptPassword } from './lib/password-prompt.mjs';
 import {
   PasswordStoreError,
   keychainDelete,
@@ -267,7 +272,7 @@ async function cmdAdd() {
   if (!alias) die(2, 'add: alias required');
   if (!/^[A-Z0-9_-]+$/i.test(alias)) die(2, 'add: alias must match [A-Z0-9_-]');
   if (!tier) die(2, 'add: tier must be DEV | QA | PRD');
-  if (offline && (payload.host || payload.password || payload.passwordPrompt)) {
+  if (offline && (payload.host || payload.password || payload.passwordPrompt || payload.usernamePrompt)) {
     die(2, 'add: an offline profile takes no host / password — create it online or switch later with set-connection');
   }
   // Setup connects on-premise systems only (S/4HANA or ECC). SAP BTP / S/4HANA Cloud (xsuaa auth, cloud system type)
@@ -342,9 +347,15 @@ async function cmdAdd() {
   }
 
   const service = String(payload.keychainService || KEYCHAIN_SERVICE_DEFAULT);
-  const username = String(payload.username || '');
+  let username = String(payload.username || '');
   let password = payload.password;
-  if (!password && payload.passwordPrompt) {
+  if (payload.usernamePrompt && (password || username)) {
+    die(2, 'add: usernamePrompt asks user and password in the window — send neither username nor password');
+  }
+  if (payload.usernamePrompt) {
+    // one window for the SAP user and the password: neither passes through the chat or this payload
+    ({ username, password } = askCredentials(alias, ''));
+  } else if (!password && payload.passwordPrompt) {
     password = askPassword(alias, username);
   }
   // Stored before the profile folder exists: a refused write (Windows / macOS) leaves nothing behind.
@@ -393,6 +404,7 @@ async function cmdAdd() {
     tier,
     connection,
     readonly: tier !== 'DEV',
+    username, // not secret; the caller learns the user typed in the window (usernamePrompt)
     passwordStored: passwordStoredKind(passwordRef),
     passwordStore,
   });
@@ -445,19 +457,46 @@ function askPassword(alias, username) {
   return pw;
 }
 
-async function cmdSetPassword(alias) {
+/**
+ * Opens the one masked window that asks the SAP user and then the password (lib/password-prompt.mjs
+ * promptCredentials); exits 2 on cancel ("password entry cancelled", the text callers test), 5 when no window opens.
+ * @param {string} alias profile alias, shown in the window title
+ * @param {string} defaultUser user name Enter alone keeps ('' = the user must type one)
+ * @returns {{username: string, password: string}} username upper-cased and checked against SAP_USER_PATTERN
+ */
+function askCredentials(alias, defaultUser) {
+  let r;
+  try {
+    r = promptCredentials({ title: `sc4sap — ${alias}`, message: `SAP logon for profile ${alias}`, defaultUser });
+  } catch (e) {
+    die(5, `${e.message}. Run \`node scripts/sap-profile-cli.mjs set-password ${alias} --ask-user\` from a desktop terminal.`);
+  }
+  if (!r) die(2, 'password entry cancelled');
+  return r;
+}
+
+/**
+ * `set-password <alias> [--ask-user]` — stores a new password in the OS store and points SAP_PASSWORD at it.
+ * --ask-user: the same window asks the SAP user first (Enter keeps the current one) and SAP_USERNAME is written too.
+ * @param {string|undefined} alias profile alias
+ * @param {boolean} askUser whether the window asks the user name as well
+ * @returns {Promise<void>} prints `{ok, alias, username, passwordStored, passwordStore}`; exits non-zero on error
+ */
+async function cmdSetPassword(alias, askUser = false) {
   if (!alias) die(1, 'set-password: alias required');
   const envPath = join(profilesDir(), alias, 'sap.env');
   if (!existsSync(envPath)) die(3, `profile not found: ${alias}`);
   const env = parseDotenv(readFileSync(envPath, 'utf8'));
-  const username = env.SAP_USERNAME || '';
-  const password = askPassword(alias, username);
+  let username = env.SAP_USERNAME || '';
+  let password;
+  if (askUser) ({ username, password } = askCredentials(alias, username));
+  else password = askPassword(alias, username);
   const service = KEYCHAIN_SERVICE_DEFAULT;
   const account = `${alias}/${username}`;
   // A refused write (Windows / macOS) exits here, sap.env unchanged.
   const { ref: passwordRef, store: passwordStore } = savePassword('set-password', service, account, password);
-  writeFileSync(envPath, formatDotenv({ ...env, SAP_PASSWORD: passwordRef }));
-  jsonOut({ ok: true, alias, passwordStored: passwordStoredKind(passwordRef), passwordStore });
+  writeFileSync(envPath, formatDotenv({ ...env, ...(askUser ? { SAP_USERNAME: username } : {}), SAP_PASSWORD: passwordRef }));
+  jsonOut({ ok: true, alias, username, passwordStored: passwordStoredKind(passwordRef), passwordStore });
 }
 
 // L3 PreToolUse hook profile only — `MCP_BLOCKLIST_PROFILE` in sap.env (L4,
@@ -709,7 +748,7 @@ async function main() {
       case 'purge': return await cmdPurge(rest.includes('--all'));
       case 'migrate': return await cmdMigrate(cwd);
       case 'detect-legacy': return await cmdDetectLegacy(cwd);
-      case 'set-password': return await cmdSetPassword(rest[0]);
+      case 'set-password': return await cmdSetPassword(rest[0], rest.includes('--ask-user'));
       case 'keychain-set': return await cmdKeychainSet();
       case 'keychain-delete': return await cmdKeychainDelete();
       case 'validate': return await cmdValidate(rest[0]);
