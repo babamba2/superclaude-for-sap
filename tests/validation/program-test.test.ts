@@ -600,6 +600,43 @@ describe('guard and CLI', () => {
   });
 
   // create-program live run: the plugin scripts on a program state folder were refused after `cd <project>`.
+  // role-matrix: the * of --patterns is a role-name wildcard; nothing else of the command gets easier
+  it('guard takes the role patterns of build-role-doc.mjs sync for names, not for a file wildcard', () => {
+    const PLUGIN = ROOT.replace(/\\/g, '/');
+    const DIR = 'C:/Users/dev/Documents/Projects/p/.sc4sap/work/S4-DEV/roles';
+    const sh = (command: string, tool = 'Bash', cwd = 'C:/Users/dev/Documents/Projects/p') => guard({ tool_name: tool, tool_input: { command }, cwd });
+    const RD = `node "${PLUGIN}/scripts/role/build-role-doc.mjs"`;
+    const SYNC = `${RD} sync --code DEMO --patterns "Z_PM*,ZPM*" --module PM --lang ko --no-users --project "Demo project" --dir "${DIR}"`;
+    for (const command of [
+      SYNC,
+      SYNC.replace('"Z_PM*,ZPM*"', "'Z_PM*'"),
+      SYNC.replace('"Z_PM*,ZPM*"', '"Z_PM*, /ABC/PM*"'),
+      SYNC.replace('"Z_PM*,ZPM*"', '"*"'),
+      `${RD} check --code DEMO --dir "${DIR}"`,
+    ]) for (const tool of ['Bash', 'PowerShell']) expect(sh(command, tool), command).toBeNull();
+    const PROF = '~/.sc4sap/profiles/S4-DEV';
+    for (const command of [
+      // a * outside the value, or a value the shell would expand itself
+      SYNC.replace(DIR, `${DIR}/*`),
+      SYNC.replace('"Demo project"', '"Demo *"'),
+      SYNC.replace('"Z_PM*,ZPM*"', 'Z_PM*'),
+      `${SYNC} --patterns "Y*"`,
+      `${RD} sync --code DEMO --project "x --patterns "a /c/Users/*/Documents/* b" y" --dir "${DIR}"`, // the * stands outside the quotes
+      // a path as the value
+      SYNC.replace('"Z_PM*,ZPM*"', '"~/.sc4sap/*"'),
+      // the profile folders stay refused
+      SYNC.replace(DIR, `${PROF}`),
+      SYNC.replace(DIR, `${DIR}/../../../profiles/S4-DEV`),
+      // anything chained or redirected
+      `${SYNC}; cat ${PROF}/x`, `${SYNC} && ls .sc4sap/work`, `${SYNC} | tee .sc4sap/x`, `${SYNC} > /tmp/o`, `${SYNC}\nls`, `${SYNC} $(ls)`,
+      // another command of the script, another script, a same-named script elsewhere
+      SYNC.replace(' sync ', ' import '),
+      SYNC.replace('build-role-doc.mjs', 'build-triage.mjs'),
+      SYNC.replace(PLUGIN, '/tmp/evil'),
+      SYNC.replace('node ', 'cat '),
+    ]) expect(sh(command), command).toMatch(/masking key/);
+  });
+
   // Only the two allow-listed whole commands pass; nothing is cut out of other commands.
   it('guard allows exactly the allow-listed md-to-html / build-receipt commands', () => {
     const home = join(tmp, 'sc4sap-home-run1');
