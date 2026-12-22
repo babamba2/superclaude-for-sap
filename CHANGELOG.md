@@ -5,12 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [1.3.5] — 2026-12-22
+
 ### Added
+
+- **Test variants (`CreateProgramVariant`, dispatcher action `VARIANT_CREATE`):** saves a selection screen variant of a customer report in the logon client, so the user starts a test in SE38 with the values filled in — no throw-away program is needed for it. The report is not run; SAP reports, production clients, unknown fields and existing variants are refused (`overwrite` replaces only a variant of the same SAP user). Needs the current `abap/zmcp_adt_dispatch*.abap` on the system. Allowed on DEV and QA profiles, blocked on PRD.
+- **HR data switch (`MCP_HR_DATA` in the profile, `block` | `allow`, default `block`):** one setting decides on every layer — table hook, MCP server, dispatcher. **Changed behaviour:** the dispatcher sources now refuse HR data on `TABLE_READ`, `REMOTE_READ`, `REMOTE_COUNT` and `REMOTE_JOBLOG` (SAP HR tables, customer tables with employee numbers, views over them, and tables the connected system does not know), and HR tables stay closed with the blocklist `off` too. Set it in `/sc4sap:sap-option`; upload the current `abap/zmcp_adt_dispatch*.abap` for the SAP side.
+- **Job log of another system (`GetRemoteJobLog`, dispatcher action `REMOTE_JOBLOG`):** the log lines of one background job over an SM59 destination, read-only, through `/SDF/CCM_AGS_CC_GET_JOBLOG` (add-on ST-PI there). Exact job name and count, 500 lines by default, at most 5000. The user IDs of the job steps are replaced by `***`, and a job with an HR program — or one whose steps cannot be checked — is refused. Each call asks, like `GetRemoteTableContents`. Needs the next MCP server release. Upload the current `abap/zmcp_adt_dispatch*.abap` to use it.
 
 - **One window for SAP ID and password:** `password-prompt.mjs` gains `promptCredentials` (the masked password window first asks the SAP user, checked against the user-name rule, then the password). `sap-profile-cli add` takes `usernamePrompt` and returns the `username` it got; `set-password <alias> --ask-user` changes user and password together. The password still goes only from the window to the OS store.
 
+### Changed
+
+- MCP pin → abap-mcp-adt-powerup 4.19.0 (`32fdca9`). It also activates DDIC objects by name on ECC.
+
 ### Fixed
 
+- **`REMOTE_READ` on systems with the newer `RFC_READ_TABLE`:** `skip_rows` pages again (`GET_SORTED`; a multiple of `max_rows`), "no database table" also names a wrong field as the cause, and a refusal the function does not raise is reported instead of answering 0 rows.
 - **role-matrix reads roles from SAP again:** the evidence guard took the role-name wildcard of `build-role-doc.mjs sync --patterns "Z*"` for a file wildcard and refused the command. In that one command the wildcard of the quoted pattern no longer counts; every other check of the guard still runs on it.
 
 ## [1.3.4] — 2026-12-15

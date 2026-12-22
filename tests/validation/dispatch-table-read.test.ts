@@ -23,7 +23,7 @@ for (const [label, file, allFlag] of [['ECC 7.40', ECC, 'ls_input-all_tables'], 
 
     it('order: credential guard, fixed list, delivery class, then customer tables, then the profile-off path', () => {
       const t = form(src, 'table_read');
-      const guard = t.indexOf("IF lv_tab = 'RFCDES'");
+      const guard = t.indexOf("IF lv_tab CP 'RFCDES*'");
       const list = t.indexOf("IF lv_tab <> 'MODACT'");
       const cls = t.indexOf('SELECT SINGLE contflag FROM dd02l INTO lv_class');
       const cust = t.indexOf('PERFORM table_read_customer USING lv_tab CHANGING lv_cust lv_why.');
@@ -62,7 +62,7 @@ for (const [label, file, allFlag] of [['ECC 7.40', ECC, 'ls_input-all_tables'], 
 
     it('the credential guard and the ops-health-check list are unchanged', () => {
       const t = form(src, 'table_read');
-      for (const g of ["lv_tab CP 'USR*'", "lv_tab CP 'UST*'", "lv_tab CP 'SSF_PSE*'", "lv_tab CP 'STRUST*'", "lv_tab CP 'SNC*'", "lv_tab CP 'RSAU*'"])
+      for (const g of ["lv_tab CP 'USR*'", "lv_tab CP 'UST*'", "lv_tab CP 'USH*'", "lv_tab CP 'SSF_PSE*'", "lv_tab CP 'STRUST*'", "lv_tab CP 'SNC*'", "lv_tab CP 'RSAU*'"])
         expect(t, g).toContain(g);
     });
   });

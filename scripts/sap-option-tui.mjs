@@ -40,6 +40,7 @@ const MANAGED = [
   { key: 'MCP_BLOCKLIST_PROFILE',   group: 'Blocklist',   secret: false, validate: (v) => ['minimal', 'standard', 'strict', 'off'].includes(v) || 'minimal | standard | strict | off' },
   { key: 'MCP_BLOCKLIST_EXTEND',    group: 'Blocklist',   secret: false },
   { key: 'MCP_ALLOW_TABLE',         group: 'Blocklist',   secret: false },
+  { key: 'MCP_HR_DATA',             group: 'Blocklist',   secret: false, validate: (v) => ['block', 'allow'].includes(v) || 'block | allow (HR data; default block, on every blocklist profile)' },
   { key: 'XSUAA_URL',               group: 'XSUAA',       secret: false },
   { key: 'XSUAA_CLIENT_ID',         group: 'XSUAA',       secret: false },
   { key: 'XSUAA_CLIENT_SECRET',     group: 'XSUAA',       secret: true  },
@@ -241,6 +242,10 @@ async function main() {
       }
       if (key === 'MCP_BLOCKLIST_PROFILE' && newVal === 'off') {
         const confirm = (await ask(paint('  This disables ALL row-extraction guards. Type `I UNDERSTAND` to proceed: ', C.red))).trim();
+        if (confirm !== 'I UNDERSTAND') { console.log(paint('  aborted', C.yellow)); await ask('  <enter> '); continue; }
+      }
+      if (key === 'MCP_HR_DATA' && newVal === 'allow') {
+        const confirm = (await ask(paint('  This opens HR data (personal data) for reading, production included. Type `I UNDERSTAND` to proceed: ', C.red))).trim();
         if (confirm !== 'I UNDERSTAND') { console.log(paint('  aborted', C.yellow)); await ask('  <enter> '); continue; }
       }
       setValue(entries, key, newVal);

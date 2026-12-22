@@ -58,6 +58,11 @@ FUNCTION zmcp_adt_dispatch
 *                  forwards to ZMCP_CTS_MANAGE (FORM cts_manage)
 * SOURCE         - source access for the OData source backend,
 *                  forwards to ZMCP_ADT_SOURCE (FORM source_access)
+* VARIANT_CREATE - save a selection screen variant of a customer report
+*                  (RS_CREATE_VARIANT); the report is not run
+* REMOTE_JOBLOG  - log lines of one background job in another system through an
+*                  SM59 ABAP destination (/SDF/CCM_AGS_CC_GET_JOBLOG, ST-PI)
+
 
   CLEAR: ev_subrc, ev_message, ev_result.
 
@@ -111,6 +116,12 @@ FUNCTION zmcp_adt_dispatch
         WHEN 'SOURCE'.
           PERFORM source_access USING iv_params
                                 CHANGING ev_subrc ev_message ev_result.
+        WHEN 'REMOTE_JOBLOG'.
+          PERFORM remote_joblog USING iv_params
+                                CHANGING ev_subrc ev_message ev_result.
+        WHEN 'VARIANT_CREATE'.
+          PERFORM variant_create USING iv_params
+                                 CHANGING ev_subrc ev_message ev_result.
         WHEN OTHERS.
           ev_subrc = 4.
           ev_message = |Unknown action: { iv_action }|.
@@ -904,6 +915,8 @@ FORM table_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message 
           max_rows   TYPE i,
           " 'X' when the MCP blocklist profile is off: skip the delivery-class rule
           all_tables TYPE string,
+          " 'X': the user's profile setting lets HR data be read (MCP_HR_DATA=allow)
+          allow_hr   TYPE string,
           " 'X': count the matching rows instead of reading them
           count_only TYPE string,
           " 'X': only say whether the table may be read (view_read asks for each base table)
@@ -959,8 +972,8 @@ FORM table_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message 
   " their class is L / A: job headers and steps (TBTCO, TBTCP), update
   " request headers (VBHDR) and IDoc control records (EDIDC). Job logs,
   " update data (VBDATA, VBMOD) and IDoc data / status texts stay closed.
-  IF lv_tab = 'RFCDES' OR lv_tab = 'RSECTAB' OR lv_tab = 'RSECACTB'
-     OR lv_tab CP 'USR*' OR lv_tab CP 'UST*'
+  IF lv_tab CP 'RFCDES*' OR lv_tab = 'RSECTAB' OR lv_tab = 'RSECACTB'
+     OR lv_tab CP 'USR*' OR lv_tab CP 'UST*' OR lv_tab CP 'USH*'
      OR ( lv_tab CP 'AGR_*' AND lv_tab <> 'AGR_DEFINE' AND lv_tab <> 'AGR_TEXTS'
           AND lv_tab <> 'AGR_FLAGS' AND lv_tab <> 'AGR_AGRS' AND lv_tab <> 'AGR_TCODES'
           AND lv_tab <> 'AGR_1251' AND lv_tab <> 'AGR_1252' AND lv_tab <> 'AGR_USERS' )
@@ -974,9 +987,18 @@ FORM table_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message 
     WHERE viewname = lv_tab AND as4local = 'A'.
   IF sy-subrc = 0.
     lv_vall = ls_input-all_tables.
-    PERFORM view_read USING lv_tab lv_vclass ls_input-condition ls_input-max_rows ls_input-count_only lv_vall ls_input-check_only ls_input-field_list
+    PERFORM view_read USING lv_tab lv_vclass ls_input-condition ls_input-max_rows ls_input-count_only lv_vall ls_input-allow_hr ls_input-check_only ls_input-field_list
                       CHANGING ev_subrc ev_message ev_result.
     RETURN.
+  ENDIF.
+  " HR data stays closed whatever the blocklist profile or the delivery class;
+  " only the profile setting MCP_HR_DATA=allow opens it (allow_hr)
+  IF ls_input-allow_hr <> 'X'.
+    PERFORM table_read_personal USING lv_tab CHANGING lv_why.
+    IF lv_why IS NOT INITIAL.
+      ev_subrc = 4. ev_message = |TABLE_READ: table { lv_tab } { lv_why } and is not readable|. ev_result = '{}'.
+      RETURN.
+    ENDIF.
   ENDIF.
   IF lv_tab <> 'MODACT' AND lv_tab <> 'MODATTR' AND lv_tab <> 'MODSAP'
      AND lv_tab <> 'TSTC' AND lv_tab <> 'TSTCP'
@@ -1009,6 +1031,9 @@ FORM table_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message 
         CLEAR: lv_cust, lv_why.
         IF lv_dd_subrc = 0.
           PERFORM table_read_customer USING lv_tab CHANGING lv_cust lv_why.
+          IF ls_input-allow_hr = 'X'.
+            CLEAR lv_why. " HR data is open by the profile setting
+          ENDIF.
         ENDIF.
         IF lv_cust <> 'X'.
           ev_subrc = 4. ev_message = |TABLE_READ: table { lv_tab } is not allowed|. ev_result = '{}'.
@@ -1554,6 +1579,7 @@ ENDFORM.
 * result: destination, table, fields [{name,type,length,text}],
 *         rows (array of objects, values as text), count
 FORM remote_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
+  DATA lv_first TYPE string.
   TYPES ty_names TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
   DATA: BEGIN OF ls_input,
           destination TYPE string,
@@ -1562,7 +1588,10 @@ FORM remote_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message
           options     TYPE ty_names,
           max_rows    TYPE i,
           skip_rows   TYPE i,
+          " 'X': the user's profile setting lets HR data be read (MCP_HR_DATA=allow)
+          allow_hr    TYPE string,
         END OF ls_input.
+  DATA lv_why TYPE string.
   DATA: lv_dest     TYPE rfcdest,
         lv_tab      TYPE tabname,
         lv_line     TYPE string,
@@ -1586,6 +1615,9 @@ FORM remote_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message
   DATA: lv_code TYPE string,
         lv_bad  TYPE abap_bool.
   DATA lv_rfctype TYPE rfcdes-rfctype.
+  DATA: lt_fld_in TYPE STANDARD TABLE OF rfc_db_fld,
+        lv_rc     TYPE i,
+        lv_typed  TYPE abap_bool.
   " Destinations must be ABAP connections (SM59 type 3): RFC_READ_TABLE
   " exists only in an SAP system.
   CONSTANTS lc_abap_conn TYPE rfcdes-rfctype VALUE '3'.
@@ -1623,11 +1655,17 @@ FORM remote_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message
     RETURN.
   ENDIF.
   " Credentials, user master and security tables stay closed whatever the purpose.
-  IF lv_tab = 'RFCDES' OR lv_tab = 'RSECTAB' OR lv_tab = 'RSECACTB'
-     OR lv_tab CP 'USR*' OR lv_tab CP 'UST*' OR lv_tab CP 'AGR_*'
+  IF lv_tab CP 'RFCDES*' OR lv_tab = 'RSECTAB' OR lv_tab = 'RSECACTB'
+     OR lv_tab CP 'USR*' OR lv_tab CP 'UST*' OR lv_tab CP 'USH*' OR lv_tab CP 'AGR_*'
      OR lv_tab CP 'SSF_PSE*' OR lv_tab CP 'STRUST*' OR lv_tab CP 'SNC*'
      OR lv_tab CP 'TRUSTED*' OR lv_tab CP 'RSAU*'.
     ev_subrc = 4. ev_message = |REMOTE_READ: table { lv_tab } is not allowed|. ev_result = '{}'.
+    RETURN.
+  ENDIF.
+  " HR data stays closed on the other system too; a view is judged by its tables
+  PERFORM remote_table_check USING lv_tab ls_input-allow_hr CHANGING lv_why.
+  IF lv_why IS NOT INITIAL.
+    ev_subrc = 4. ev_message = |REMOTE_READ: table { lv_tab } { lv_why } and is not readable|. ev_result = '{}'.
     RETURN.
   ENDIF.
 
@@ -1667,38 +1705,92 @@ FORM remote_read USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message
   lv_skip = ls_input-skip_rows.
   IF lv_skip < 0. lv_skip = 0. ENDIF.
 
-  CALL FUNCTION 'RFC_READ_TABLE'
-    DESTINATION lv_dest
-    EXPORTING
-      query_table           = lv_tab
-      rowcount              = lv_max
-      rowskips              = lv_skip
-    TABLES
-      options               = lt_opt
-      fields                = lt_fld
-      data                  = lt_dat
-    EXCEPTIONS
-      table_not_available   = 1
-      table_without_data    = 2
-      option_not_valid      = 3
-      field_not_valid       = 4
-      not_authorized        = 5
-      data_buffer_exceeded  = 6
-      system_failure        = 7 MESSAGE lv_msg
-      communication_failure = 8 MESSAGE lv_msg
-      OTHERS                = 9.
-  CASE sy-subrc.
+  " The newer RFC_READ_TABLE (CL_RFC_READ_TABLE) refuses ROWSKIPS without
+  " GET_SORTED. An older one may not know the parameter: when the paged call
+  " breaks, it is repeated without it.
+  lt_fld_in = lt_fld.
+  IF lv_skip > 0.
+    CALL FUNCTION 'RFC_READ_TABLE'
+      DESTINATION lv_dest
+      EXPORTING
+        query_table           = lv_tab
+        rowcount              = lv_max
+        rowskips              = lv_skip
+        get_sorted            = abap_true
+      TABLES
+        options               = lt_opt
+        fields                = lt_fld
+        data                  = lt_dat
+      EXCEPTIONS
+        table_not_available   = 1
+        table_without_data    = 2
+        option_not_valid      = 3
+        field_not_valid       = 4
+        not_authorized        = 5
+        data_buffer_exceeded  = 6
+        system_failure        = 7 MESSAGE lv_msg
+        communication_failure = 8 MESSAGE lv_msg
+        OTHERS                = 9.
+    lv_rc = sy-subrc.
+  ENDIF.
+  IF lv_skip = 0 OR lv_rc = 7.
+    lv_first = lv_msg.
+    lt_fld = lt_fld_in.
+    CLEAR: lt_dat, lv_msg.
+    CALL FUNCTION 'RFC_READ_TABLE'
+      DESTINATION lv_dest
+      EXPORTING
+        query_table           = lv_tab
+        rowcount              = lv_max
+        rowskips              = lv_skip
+      TABLES
+        options               = lt_opt
+        fields                = lt_fld
+        data                  = lt_dat
+      EXCEPTIONS
+        table_not_available   = 1
+        table_without_data    = 2
+        option_not_valid      = 3
+        field_not_valid       = 4
+        not_authorized        = 5
+        data_buffer_exceeded  = 6
+        system_failure        = 7 MESSAGE lv_msg
+        communication_failure = 8 MESSAGE lv_msg
+        OTHERS                = 9.
+    lv_rc = sy-subrc.
+  ENDIF.
+  CASE lv_rc.
     WHEN 0.
     WHEN 1. ev_subrc = 4. ev_message = |REMOTE_READ: table { lv_tab } is not available on { lv_dest }|.
-    WHEN 2. ev_subrc = 4. ev_message = |REMOTE_READ: { lv_tab } has no database table on { lv_dest }|.
-    WHEN 3. ev_subrc = 4. ev_message = 'REMOTE_READ: the WHERE condition is not valid'.
+    WHEN 2. ev_subrc = 4. ev_message = |REMOTE_READ: { lv_tab } has no database table on { lv_dest }, or a requested field does not exist there - check the field names|.
+    WHEN 3.
+      ev_subrc = 4. ev_message = 'REMOTE_READ: the WHERE condition is not valid'.
+      IF lv_skip MOD lv_max <> 0.
+        ev_message = |REMOTE_READ: skip_rows must be a multiple of max_rows on { lv_dest }, or the WHERE condition is not valid|.
+      ENDIF.
     WHEN 4. ev_subrc = 4. ev_message = |REMOTE_READ: a requested field is not on { lv_tab }|.
     WHEN 5. ev_subrc = 4. ev_message = |REMOTE_READ: the RFC user of { lv_dest } may not read { lv_tab } (S_TABU_DIS)|.
     WHEN 6. ev_subrc = 4. ev_message = |REMOTE_READ: a row is longer than { lc_data_width } characters - choose fewer fields|.
     WHEN 7. ev_subrc = 8. ev_message = |REMOTE_READ: system failure on { lv_dest }: { lv_msg }|.
     WHEN 8. ev_subrc = 8. ev_message = |REMOTE_READ: communication failure to { lv_dest }: { lv_msg }|.
-    WHEN OTHERS. ev_subrc = 8. ev_message = |REMOTE_READ: RFC_READ_TABLE failed, sy-subrc { sy-subrc }|.
+    WHEN OTHERS. ev_subrc = 8. ev_message = |REMOTE_READ: RFC_READ_TABLE failed, sy-subrc { lv_rc }|.
   ENDCASE.
+  IF ev_subrc <> 0 AND lv_first IS NOT INITIAL.
+    ev_message = |{ ev_message } (the sorted read before it: { lv_first })|.
+  ENDIF.
+  " The newer RFC_READ_TABLE does not raise every refusal (messages TB 105,
+  " SLDW 007): the call looks fine, but no field comes back with its type.
+  IF ev_subrc = 0 AND lt_dat IS INITIAL.
+    LOOP AT lt_fld INTO ls_fld.
+      IF ls_fld-type IS NOT INITIAL.
+        lv_typed = abap_true.
+      ENDIF.
+    ENDLOOP.
+    IF lv_typed = abap_false.
+      ev_subrc = 4.
+      ev_message = |REMOTE_READ: { lv_dest } refused { lv_tab } without a reason - the RFC user may not read it there (table authority, or the allow lists RFC_READ_TABLE_* in SLDW)|.
+    ENDIF.
+  ENDIF.
   IF ev_subrc <> 0.
     ev_result = '{}'.
     RETURN.
@@ -1761,6 +1853,7 @@ FORM remote_read_escape CHANGING cv_text TYPE string.
   REPLACE ALL OCCURRENCES OF cl_abap_char_utilities=>horizontal_tab IN cv_text WITH `\t`.
   REPLACE ALL OCCURRENCES OF cl_abap_char_utilities=>newline IN cv_text WITH `\n`.
   REPLACE ALL OCCURRENCES OF lv_cr IN cv_text WITH `\r`.
+  REPLACE ALL OCCURRENCES OF REGEX '[[:cntrl:]]' IN cv_text WITH ` `.
 ENDFORM.
 
 
@@ -1862,7 +1955,10 @@ FORM remote_count USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_messag
   DATA: BEGIN OF ls_input,
           destination TYPE string,
           table_name  TYPE string,
+          " 'X': the user's profile setting lets HR data be read (MCP_HR_DATA=allow)
+          allow_hr    TYPE string,
         END OF ls_input.
+  DATA lv_why TYPE string.
   DATA: lv_dest     TYPE rfcdest,
         lv_tab      TYPE tabname,
         lv_rfctype  TYPE rfcdes-rfctype,
@@ -1895,11 +1991,17 @@ FORM remote_count USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_messag
     RETURN.
   ENDIF.
   " Credentials, user master and security tables stay closed whatever the purpose.
-  IF lv_tab = 'RFCDES' OR lv_tab = 'RSECTAB' OR lv_tab = 'RSECACTB'
-     OR lv_tab CP 'USR*' OR lv_tab CP 'UST*' OR lv_tab CP 'AGR_*'
+  IF lv_tab CP 'RFCDES*' OR lv_tab = 'RSECTAB' OR lv_tab = 'RSECACTB'
+     OR lv_tab CP 'USR*' OR lv_tab CP 'UST*' OR lv_tab CP 'USH*' OR lv_tab CP 'AGR_*'
      OR lv_tab CP 'SSF_PSE*' OR lv_tab CP 'STRUST*' OR lv_tab CP 'SNC*'
      OR lv_tab CP 'TRUSTED*' OR lv_tab CP 'RSAU*'.
     ev_subrc = 4. ev_message = |REMOTE_COUNT: table { lv_tab } is not allowed|.
+    RETURN.
+  ENDIF.
+  " HR data stays closed on the other system too; a view is judged by its tables
+  PERFORM remote_table_check USING lv_tab ls_input-allow_hr CHANGING lv_why.
+  IF lv_why IS NOT INITIAL.
+    ev_subrc = 4. ev_message = |REMOTE_COUNT: table { lv_tab } { lv_why } and is not readable|. ev_result = '{}'.
     RETURN.
   ENDIF.
 
@@ -1960,6 +2062,7 @@ FORM view_read USING iv_view       TYPE tabname
                      iv_max        TYPE i
                      iv_count_only TYPE string
                      iv_all        TYPE string
+                     iv_hr         TYPE string
                      iv_check_only TYPE string
                      it_fields     TYPE string_table
                CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
@@ -2036,6 +2139,7 @@ FORM view_read USING iv_view       TYPE tabname
         lv_upper    TYPE string,
         lv_bad      TYPE abap_bool,
         lv_flag     TYPE c LENGTH 1,
+        lv_hrflag   TYPE c LENGTH 1,
         lv_len      TYPE i,
         lv_pos      TYPE i,
         lv_depth    TYPE i,
@@ -2084,8 +2188,12 @@ FORM view_read USING iv_view       TYPE tabname
   IF iv_all = 'X'.
     lv_flag = 'X'.
   ENDIF.
+  IF iv_hr = 'X'.
+    lv_hrflag = 'X'.
+  ENDIF.
   LOOP AT lt_base INTO ls_base.
-    CONCATENATE '{"table_name":"' ls_base-tabname '","check_only":"X","all_tables":"' lv_flag '"}' INTO lv_json.
+    CONCATENATE '{"table_name":"' ls_base-tabname '","check_only":"X","all_tables":"' lv_flag '","allow_hr":"' lv_hrflag '"}'
+      INTO lv_json.
     CLEAR: lv_subrc, lv_msg, lv_out.
     PERFORM table_read USING lv_json CHANGING lv_subrc lv_msg lv_out.
     IF lv_subrc <> 0.
@@ -2541,4 +2649,867 @@ FORM source_access USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_messa
               ev_message = ev_message
               ev_result  = ev_result.
   IF ev_result IS INITIAL. ev_result = '{}'. ENDIF.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form REMOTE_JOBLOG - job log of one background job in another system
+*&---------------------------------------------------------------------*
+* Reads the log lines of ONE background job in another SAP system through an
+* SM59 ABAP destination with the read-only function
+* /SDF/CCM_AGS_CC_GET_JOBLOG (add-on ST-PI, calls BP_JOBLOG_READ there).
+* No fallback to the XBP interface: that one writes logon records there.
+* Before the log is read, the steps of the job (TBTCP there) are looked at:
+*   - a job with an HR program is refused (FORM joblog_program_hr); a job
+*     whose steps cannot be read is refused too, as it cannot be checked
+*   - the user IDs of its steps are replaced by *** in the log texts, like
+*     the user ID of the message "Step ... started" (00 550)
+* The message variables and RABAXKEY are never returned.
+* Needs there: S_RFC for the function and for RFC_READ_TABLE, S_ADMI_FCD
+* with ST0R, table authority for TBTCP.
+* params: destination, jobname, jobcount (exact values), max_lines
+* result: {"destination","jobname","jobcount","count","truncated",
+*          "lines":[{"date","time","msgtype","msgid","msgno","text"}]}
+FORM remote_joblog USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
+  DATA: BEGIN OF ls_input,
+          destination TYPE string,
+          jobname     TYPE string,
+          jobcount    TYPE string,
+          max_lines   TYPE i,
+          " 'X': the user's profile setting lets HR data be read (MCP_HR_DATA=allow)
+          allow_hr    TYPE string,
+        END OF ls_input.
+  DATA: lv_name     TYPE string,
+        lv_count    TYPE string.
+  DATA: lv_dest     TYPE rfcdest,
+        lv_rfctype  TYPE rfcdes-rfctype,
+        lv_jobname  TYPE tbtcjob-jobname,
+        lv_jobcount TYPE tbtcjob-jobcount,
+        lv_max      TYPE i,
+        lv_total    TYPE i,
+        lv_off      TYPE i,
+        lv_len      TYPE i,
+        lv_rc       TYPE i,
+        lv_msg(255) TYPE c,
+        lv_quoted   TYPE string,
+        lv_why      TYPE string,
+        lv_text     TYPE string,
+        lv_line     TYPE string,
+        lv_sep      TYPE string,
+        lv_num      TYPE string,
+        lv_cut      TYPE string,
+        lv_regex    TYPE string,
+        lv_user     TYPE string,
+        lv_prog     TYPE trdir-name,
+        lv_typed    TYPE abap_bool,
+        lt_user     TYPE STANDARD TABLE OF string,
+        lt_opt      TYPE STANDARD TABLE OF rfc_db_opt,
+        ls_opt      TYPE rfc_db_opt,
+        lt_fld      TYPE STANDARD TABLE OF rfc_db_fld,
+        ls_fld      TYPE rfc_db_fld,
+        lt_dat      TYPE STANDARD TABLE OF tab512,
+        ls_dat      TYPE tab512,
+        lt_log      TYPE STANDARD TABLE OF tbtc5,
+        ls_log      TYPE tbtc5,
+        lt_json     TYPE STANDARD TABLE OF string.
+  CONSTANTS: lc_abap_conn    TYPE rfcdes-rfctype VALUE '3',
+             lc_default_rows TYPE i VALUE 500,
+             lc_max_rows     TYPE i VALUE 5000,
+             lc_name_len     TYPE i VALUE 32,
+             lc_count_len    TYPE i VALUE 8.
+
+  ev_result = '{}'.
+  /ui2/cl_json=>deserialize( EXPORTING json = iv_params CHANGING data = ls_input ).
+  lv_dest  = condense( ls_input-destination ).
+  lv_name  = condense( val = ls_input-jobname from = `` ).
+  lv_count = condense( val = ls_input-jobcount from = `` ).
+  lv_max   = ls_input-max_lines.
+  IF lv_dest IS INITIAL.
+    ev_subrc = 4. ev_message = 'REMOTE_JOBLOG: destination is required'.
+    RETURN.
+  ENDIF.
+  SELECT SINGLE rfctype FROM rfcdes INTO lv_rfctype WHERE rfcdest = lv_dest.
+  IF sy-subrc <> 0.
+    ev_subrc = 4. ev_message = |REMOTE_JOBLOG: destination { lv_dest } is not defined in SM59|.
+    RETURN.
+  ENDIF.
+  IF lv_rfctype <> lc_abap_conn.
+    ev_subrc = 4. ev_message = |REMOTE_JOBLOG: destination { lv_dest } is not an ABAP connection (type { lv_rfctype })|.
+    RETURN.
+  ENDIF.
+
+  " Exactly one job: both keys, no wildcard, nothing cut off
+  IF lv_name IS INITIAL OR lv_count IS INITIAL.
+    ev_subrc = 4. ev_message = 'REMOTE_JOBLOG: jobname and jobcount are required'.
+    RETURN.
+  ENDIF.
+  IF lv_name CA '*%' OR lv_count CA '*%'.
+    ev_subrc = 4. ev_message = 'REMOTE_JOBLOG: jobname and jobcount must be exact values, no wildcards'.
+    RETURN.
+  ENDIF.
+  IF strlen( lv_name ) > lc_name_len OR strlen( lv_count ) > lc_count_len.
+    ev_subrc = 4. ev_message = |REMOTE_JOBLOG: jobname has at most { lc_name_len } and jobcount at most { lc_count_len } characters|.
+    RETURN.
+  ENDIF.
+  lv_jobname  = lv_name.
+  lv_jobcount = lv_count.
+  IF lv_max <= 0. lv_max = lc_default_rows. ENDIF.
+  IF lv_max > lc_max_rows. lv_max = lc_max_rows. ENDIF.
+
+  " The steps of the job in the other system: programs (HR check) and users (masking)
+  lv_quoted = lv_jobname.
+  REPLACE ALL OCCURRENCES OF `'` IN lv_quoted WITH `''`.
+  CONCATENATE `JOBNAME = '` lv_quoted `'` INTO ls_opt-text.
+  APPEND ls_opt TO lt_opt.
+  lv_quoted = lv_jobcount.
+  REPLACE ALL OCCURRENCES OF `'` IN lv_quoted WITH `''`.
+  CONCATENATE `AND JOBCOUNT = '` lv_quoted `'` INTO ls_opt-text.
+  APPEND ls_opt TO lt_opt.
+  ls_fld-fieldname = 'PROGNAME'.
+  APPEND ls_fld TO lt_fld.
+  ls_fld-fieldname = 'AUTHCKNAM'.
+  APPEND ls_fld TO lt_fld.
+  ls_fld-fieldname = 'SDLUNAME'.
+  APPEND ls_fld TO lt_fld.
+  CALL FUNCTION 'RFC_READ_TABLE'
+    DESTINATION lv_dest
+    EXPORTING
+      query_table           = 'TBTCP'
+      rowcount              = lc_max_rows
+    TABLES
+      options               = lt_opt
+      fields                = lt_fld
+      data                  = lt_dat
+    EXCEPTIONS
+      system_failure        = 1 MESSAGE lv_msg
+      communication_failure = 2 MESSAGE lv_msg
+      OTHERS                = 3.
+  lv_rc = sy-subrc.
+  IF lv_rc = 1 OR lv_rc = 2.
+    ev_subrc = 8. ev_message = |REMOTE_JOBLOG: { lv_dest } did not answer: { lv_msg }|.
+    RETURN.
+  ENDIF.
+  " a newer RFC_READ_TABLE can swallow a missing authority: the field list then comes back without types
+  LOOP AT lt_fld INTO ls_fld.
+    IF ls_fld-type IS NOT INITIAL.
+      lv_typed = abap_true.
+    ENDIF.
+  ENDLOOP.
+  IF lv_rc <> 0 OR lv_typed = abap_false.
+    ev_subrc = 4.
+    ev_message = |REMOTE_JOBLOG: the job steps (table TBTCP) cannot be read on { lv_dest }, so the job cannot be checked for HR programs - its log is not read|.
+    RETURN.
+  ENDIF.
+  IF lt_dat IS INITIAL.
+    ev_subrc = 4. ev_message = |REMOTE_JOBLOG: job { lv_jobname } / { lv_jobcount } does not exist on { lv_dest }|.
+    RETURN.
+  ENDIF.
+  LOOP AT lt_dat INTO ls_dat.
+    LOOP AT lt_fld INTO ls_fld.
+      lv_off = ls_fld-offset.
+      lv_len = ls_fld-length.
+      lv_text = ls_dat-wa+lv_off(lv_len).
+      CONDENSE lv_text.
+      IF lv_text IS INITIAL.
+        CONTINUE.
+      ENDIF.
+      IF ls_fld-fieldname = 'PROGNAME'.
+        lv_prog = lv_text.
+        CLEAR lv_why.
+        IF ls_input-allow_hr <> 'X'.
+          PERFORM joblog_program_hr USING lv_prog CHANGING lv_why.
+        ENDIF.
+        IF lv_why IS NOT INITIAL.
+          ev_subrc = 4. ev_message = |REMOTE_JOBLOG: program { lv_prog } of this job { lv_why } - its log is not read|.
+          RETURN.
+        ENDIF.
+      ELSE.
+        APPEND lv_text TO lt_user.
+      ENDIF.
+    ENDLOOP.
+  ENDLOOP.
+
+  CALL FUNCTION '/SDF/CCM_AGS_CC_GET_JOBLOG'
+    DESTINATION lv_dest
+    EXPORTING
+      jobname                = lv_jobname
+      jobcount               = lv_jobcount
+    TABLES
+      joblogtbl              = lt_log
+    EXCEPTIONS
+      authority_check_failed = 1
+      cant_read_joblog       = 2
+      jobcount_missing       = 3
+      joblog_does_not_exist  = 4
+      joblog_is_empty        = 5
+      joblog_name_missing    = 6
+      jobname_missing        = 7
+      job_does_not_exist     = 8
+      system_failure         = 9 MESSAGE lv_msg
+      communication_failure  = 10 MESSAGE lv_msg
+      OTHERS                 = 11.
+  lv_rc = sy-subrc.
+  CASE lv_rc.
+    WHEN 0.
+    WHEN 1. ev_subrc = 4. ev_message = |REMOTE_JOBLOG: the RFC user of { lv_dest } may not read job logs (authorization S_ADMI_FCD, value ST0R)|.
+    WHEN 2. ev_subrc = 4. ev_message = |REMOTE_JOBLOG: { lv_dest } cannot read the log of this job (CANT_READ_JOBLOG)|.
+    WHEN 4. ev_subrc = 4. ev_message = |REMOTE_JOBLOG: the log of this job does not exist on { lv_dest } (deleted, or the job has not run)|.
+    WHEN 5. ev_subrc = 4. ev_message = |REMOTE_JOBLOG: the log of this job is empty on { lv_dest }|.
+    WHEN 3 OR 6 OR 7. ev_subrc = 4. ev_message = |REMOTE_JOBLOG: { lv_dest } misses the job name, job count or log name (exception { lv_rc })|.
+    WHEN 8. ev_subrc = 4. ev_message = |REMOTE_JOBLOG: job { lv_jobname } / { lv_jobcount } does not exist on { lv_dest }|.
+    WHEN 9.
+      " the text is in the language of the other system, so both causes are named instead of guessed
+      ev_subrc = 8.
+      ev_message = |REMOTE_JOBLOG: system failure on { lv_dest }: { lv_msg }|.
+      IF lv_msg CS 'CCM_AGS_CC_GET_JOBLOG'.
+        ev_message = |{ ev_message } - if the function is not found, the add-on ST-PI is missing there; else the RFC user needs S_RFC for it|.
+      ENDIF.
+    WHEN 10. ev_subrc = 8. ev_message = |REMOTE_JOBLOG: communication failure to { lv_dest }: { lv_msg }|.
+    WHEN OTHERS. ev_subrc = 8. ev_message = |REMOTE_JOBLOG: the job log function failed on { lv_dest }, sy-subrc { lv_rc }|.
+  ENDCASE.
+  IF ev_subrc <> 0.
+    RETURN.
+  ENDIF.
+  " the function does not pass on every error of BP_JOBLOG_READ: no line is not a success
+  lv_total = lines( lt_log ).
+  IF lv_total = 0.
+    ev_subrc = 4. ev_message = |REMOTE_JOBLOG: { lv_dest } gave no log line - the job has no log, or reading it failed there|.
+    RETURN.
+  ENDIF.
+
+  LOOP AT lt_log INTO ls_log WHERE msgid = '00' AND msgno = '550'.
+    lv_user = ls_log-msgv4.
+    CONDENSE lv_user.
+    APPEND lv_user TO lt_user.
+  ENDLOOP.
+  DELETE lt_user WHERE table_line IS INITIAL.
+  SORT lt_user.
+  DELETE ADJACENT DUPLICATES FROM lt_user.
+
+  lv_cut = 'false'.
+  IF lv_total > lv_max.
+    lv_cut = 'true'.
+    lv_total = lv_max.
+  ENDIF.
+  LOOP AT lt_log INTO ls_log FROM 1 TO lv_total.
+    lv_text = ls_log-text.
+    LOOP AT lt_user INTO lv_user.
+      IF lv_user CO 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_'.
+        " whole word only: a user ID can be part of a program or table name
+        CONCATENATE `\<` lv_user `\>` INTO lv_regex.
+        REPLACE ALL OCCURRENCES OF REGEX lv_regex IN lv_text WITH `***` IGNORING CASE.
+      ELSE.
+        REPLACE ALL OCCURRENCES OF lv_user IN lv_text WITH `***` IGNORING CASE.
+      ENDIF.
+    ENDLOOP.
+    PERFORM remote_read_escape CHANGING lv_text.
+    lv_line = ls_log-msgid.
+    PERFORM remote_read_escape CHANGING lv_line.
+    CONCATENATE lv_sep '{"date":"' ls_log-enterdate '","time":"' ls_log-entertime '","msgtype":"' ls_log-msgtype
+                '","msgid":"' lv_line '","msgno":"' ls_log-msgno '","text":"' lv_text '"}' INTO lv_line.
+    APPEND lv_line TO lt_json.
+    lv_sep = ','.
+  ENDLOOP.
+  CONCATENATE LINES OF lt_json INTO lv_line.
+
+  lv_num = lv_total.
+  CONDENSE lv_num.
+  lv_text = lv_jobname.
+  PERFORM remote_read_escape CHANGING lv_text.
+  lv_quoted = lv_jobcount.
+  PERFORM remote_read_escape CHANGING lv_quoted.
+  CONCATENATE '{"destination":"' lv_dest '","jobname":"' lv_text '","jobcount":"' lv_quoted '","count":' lv_num
+              ',"truncated":' lv_cut ',"lines":[' lv_line ']}' INTO ev_result.
+  ev_subrc = 0.
+  ev_message = 'OK'.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*& Form JOBLOG_PROGRAM_HR - may the log of a job with this program be read
+*&---------------------------------------------------------------------*
+* HR data stays closed, in a job log too, unless the caller sends
+* allow_hr = 'X' (MCP_HR_DATA=allow). Judged by the program as this
+* system knows it: a logical database of HR, a package of the HR components
+* (PA, PD, PE, PT, PY), or - customer programs - an infotype, payroll or
+* time table it uses. cv_why is filled on refusal; an unknown program is
+* refused as well.
+FORM joblog_program_hr USING iv_prog TYPE trdir-name
+                       CHANGING cv_why TYPE string.
+  DATA: lv_ldb   TYPE trdir-ldbname,
+        lv_obj   TYPE tadir-obj_name,
+        lv_pack  TYPE tadir-devclass,
+        lv_comp  TYPE tdevc-component,
+        lv_posid TYPE df14l-ps_posid,
+        lv_top   TYPE c LENGTH 2,
+        lv_tab   TYPE tabname,
+        lt_tab   TYPE STANDARD TABLE OF tabname.
+
+  CLEAR cv_why.
+  SELECT SINGLE ldbname FROM trdir INTO lv_ldb WHERE name = iv_prog.
+  IF sy-subrc <> 0.
+    cv_why = 'is unknown on the connected system, so it cannot be checked for HR data'.
+    RETURN.
+  ENDIF.
+  IF lv_ldb CP 'PNP*' OR lv_ldb = 'PCH' OR lv_ldb = 'PAP'.
+    cv_why = 'is an HR program (personal data)'.
+    RETURN.
+  ENDIF.
+
+  lv_obj = iv_prog.
+  SELECT SINGLE devclass FROM tadir INTO lv_pack
+    WHERE pgmid = 'R3TR' AND object = 'PROG' AND obj_name = lv_obj.
+  IF sy-subrc = 0.
+    SELECT SINGLE component FROM tdevc INTO lv_comp WHERE devclass = lv_pack.
+    IF sy-subrc = 0 AND lv_comp IS NOT INITIAL.
+      SELECT SINGLE ps_posid FROM df14l INTO lv_posid WHERE fctr_id = lv_comp AND as4local = 'A'.
+      IF sy-subrc = 0.
+        lv_top = lv_posid.
+        IF ( lv_posid+2(1) = '-' OR lv_posid+2(1) = space )
+           AND ( lv_top = 'PA' OR lv_top = 'PD' OR lv_top = 'PE' OR lv_top = 'PT' OR lv_top = 'PY' ).
+          cv_why = 'is an HR program (personal data)'.
+          RETURN.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+
+  IF iv_prog NP 'Z*' AND iv_prog NP 'Y*' AND iv_prog NP '/*'.
+    RETURN.
+  ENDIF.
+  SELECT tabname FROM d010tab INTO TABLE lt_tab
+    WHERE master = iv_prog
+      AND ( tabname LIKE 'PA%' OR tabname LIKE 'PB%' OR tabname LIKE 'HRP%' OR tabname LIKE 'PCL%'
+         OR tabname LIKE 'CATS%' OR tabname LIKE 'PTEX%' OR tabname LIKE 'PTREQ%' OR tabname = 'TEVEN'
+         OR tabname LIKE 'P____' OR tabname LIKE 'PS____' OR tabname = 'PERNR' ).
+  LOOP AT lt_tab INTO lv_tab.
+    " PARTNER, PAYR, PLAFS, ... are not infotypes: PA0002, PB0002, PS0002 and P0002 are
+    IF lv_tab(1) = 'P' AND lv_tab NP 'PCL*' AND lv_tab NP 'PTEX*' AND lv_tab NP 'PTREQ*' AND lv_tab <> 'PERNR'
+       AND NOT ( lv_tab+1(4) CO '0123456789' AND lv_tab+5(25) = space )
+       AND NOT ( lv_tab+1(1) CO 'ABS' AND lv_tab+2(4) CO '0123456789' AND lv_tab+6(24) = space ).
+      CONTINUE.
+    ENDIF.
+    cv_why = |uses the HR table { lv_tab } (personal data)|.
+    RETURN.
+  ENDLOOP.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*& HR data (personal data) stays closed on every read path
+*&---------------------------------------------------------------------*
+* TABLE_READ, REMOTE_READ, REMOTE_COUNT and REMOTE_JOBLOG refuse HR data
+* unless the caller sends allow_hr = 'X' - the MCP server does so only when
+* the user set MCP_HR_DATA=allow in the connection profile. Without the flag
+* the answer is always the closed one. The caller's SAP authority applies in
+* both cases.
+* TABLE_READ_HR: SAP's own HR tables, by name, by an employee number in the
+* key, or by the application component of the package (PA, PD, PE, PT, PY).
+FORM table_read_hr USING iv_tab TYPE tabname
+                   CHANGING cv_why TYPE string.
+  DATA: lv_hr    TYPE abap_bool,
+        lv_fld   TYPE dd03l-fieldname,
+        lv_class TYPE dd02l-contflag,
+        lv_obj   TYPE tadir-obj_name,
+        lv_pack  TYPE tadir-devclass,
+        lv_comp  TYPE tdevc-component,
+        lv_posid TYPE df14l-ps_posid,
+        lv_top   TYPE c LENGTH 2.
+
+  CLEAR cv_why.
+  IF iv_tab CP 'Z*' OR iv_tab CP 'Y*' OR iv_tab CP '/*'.
+    RETURN.
+  ENDIF.
+  IF ( ( iv_tab(2) = 'PA' OR iv_tab(2) = 'PB' ) AND iv_tab+2(4) CO '0123456789' AND iv_tab+6(24) = space )
+     OR iv_tab CP 'HRP*' OR iv_tab CP 'HRT*' OR iv_tab CP 'PCL*' OR iv_tab CP 'CATS*'
+     OR iv_tab = 'TEVEN' OR iv_tab CP 'PTEX*' OR iv_tab CP 'PTREQ*'.
+    lv_hr = abap_true.
+  ENDIF.
+  IF lv_hr = abap_false.
+    SELECT SINGLE fieldname FROM dd03l INTO lv_fld
+      WHERE tabname = iv_tab AND as4local = 'A' AND as4vers = '0000' AND keyflag = 'X'
+        AND ( fieldname = 'PERNR' OR rollname = 'PERNR_D' OR rollname = 'P_PERNR' OR rollname = 'PERSNO' ).
+    IF sy-subrc = 0.
+      lv_hr = abap_true.
+    ENDIF.
+  ENDIF.
+  IF lv_hr = abap_false.
+    SELECT SINGLE contflag FROM dd02l INTO lv_class
+      WHERE tabname = iv_tab AND as4local = 'A' AND as4vers = '0000'.
+    IF sy-subrc = 0 AND ( lv_class = 'A' OR lv_class = 'L' ).
+      lv_obj = iv_tab.
+      SELECT SINGLE devclass FROM tadir INTO lv_pack
+        WHERE pgmid = 'R3TR' AND object = 'TABL' AND obj_name = lv_obj.
+      IF sy-subrc = 0.
+        SELECT SINGLE component FROM tdevc INTO lv_comp WHERE devclass = lv_pack.
+        IF sy-subrc = 0 AND lv_comp IS NOT INITIAL.
+          SELECT SINGLE ps_posid FROM df14l INTO lv_posid WHERE fctr_id = lv_comp AND as4local = 'A'.
+          IF sy-subrc = 0.
+            lv_top = lv_posid.
+            IF ( lv_posid+2(1) = '-' OR lv_posid+2(1) = space )
+               AND ( lv_top = 'PA' OR lv_top = 'PD' OR lv_top = 'PE' OR lv_top = 'PT' OR lv_top = 'PY' ).
+              lv_hr = abap_true.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+  IF lv_hr = abap_true.
+    cv_why = 'holds HR data (personal data)'.
+  ENDIF.
+ENDFORM.
+
+* TABLE_READ_PERSONAL: SAP's HR tables and the customer tables with HR data.
+FORM table_read_personal USING iv_tab TYPE tabname
+                         CHANGING cv_why TYPE string.
+  DATA lv_cust TYPE c LENGTH 1.
+
+  PERFORM table_read_hr USING iv_tab CHANGING cv_why.
+  IF cv_why IS INITIAL.
+    PERFORM table_read_customer USING iv_tab CHANGING lv_cust cv_why.
+  ENDIF.
+ENDFORM.
+
+* REMOTE_TABLE_CHECK: a table of another system, judged by the dictionary of
+* this one. A view is judged by its base tables; a name unknown here cannot
+* be checked and is refused. Credential tables stay closed with iv_hr too.
+FORM remote_table_check USING iv_tab TYPE tabname
+                              iv_hr  TYPE string
+                        CHANGING cv_why TYPE string.
+  DATA: lt_names TYPE STANDARD TABLE OF tabname,
+        lt_base  TYPE STANDARD TABLE OF tabname,
+        lv_name  TYPE tabname,
+        lv_base  TYPE tabname,
+        lv_view  TYPE dd25l-viewname,
+        lv_found TYPE dd02l-tabname,
+        lv_why   TYPE string,
+        lv_next  TYPE i.
+
+  CLEAR cv_why.
+  APPEND iv_tab TO lt_names.
+  lv_next = 1.
+  WHILE lv_next <= lines( lt_names ).
+    READ TABLE lt_names INTO lv_name INDEX lv_next.
+    lv_next = lv_next + 1.
+    CLEAR lv_why.
+    IF lv_name CP 'RFCDES*' OR lv_name = 'RSECTAB' OR lv_name = 'RSECACTB'
+       OR lv_name CP 'USR*' OR lv_name CP 'UST*' OR lv_name CP 'USH*' OR lv_name CP 'AGR_*'
+       OR lv_name CP 'SSF_PSE*' OR lv_name CP 'STRUST*' OR lv_name CP 'SNC*'
+       OR lv_name CP 'TRUSTED*' OR lv_name CP 'RSAU*'.
+      lv_why = 'holds credentials or user data'.
+    ELSE.
+      SELECT SINGLE viewname FROM dd25l INTO lv_view
+        WHERE viewname = lv_name AND as4local = 'A'.
+      IF sy-subrc = 0.
+        CLEAR lt_base.
+        SELECT tabname FROM dd26s INTO TABLE lt_base
+          WHERE viewname = lv_name AND as4local = 'A'.
+        IF lt_base IS INITIAL.
+          lv_why = 'is a view without known base tables'.
+        ENDIF.
+        LOOP AT lt_base INTO lv_base.
+          READ TABLE lt_names TRANSPORTING NO FIELDS WITH KEY table_line = lv_base.
+          IF sy-subrc <> 0.
+            APPEND lv_base TO lt_names.
+          ENDIF.
+        ENDLOOP.
+      ELSE.
+        SELECT SINGLE tabname FROM dd02l INTO lv_found
+          WHERE tabname = lv_name AND as4local = 'A'.
+        IF sy-subrc <> 0.
+          lv_why = 'is unknown in the dictionary here, so it cannot be checked'.
+        ELSEIF iv_hr <> 'X'.
+          PERFORM table_read_personal USING lv_name CHANGING lv_why.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+    IF lv_why IS NOT INITIAL.
+      IF lv_name = iv_tab.
+        cv_why = lv_why.
+      ELSE.
+        cv_why = |reads table { lv_name }, which { lv_why },|.
+      ENDIF.
+      RETURN.
+    ENDIF.
+  ENDWHILE.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*& Form VARIANT_CREATE - save a selection screen variant of a report
+*&---------------------------------------------------------------------*
+* Saves a variant of a customer report (Z*, Y*, own namespace) in the logon
+* client with RS_CREATE_VARIANT, so that a test can be started with values
+* filled in. The report itself is never run.
+* Refused: SAP reports, a production client, names of SAP / system variants,
+* an unknown selection screen field, and a variant that exists already -
+* overwrite = 'X' replaces only one the same user made.
+* The field names are checked on the selection screen (dynamic selections are
+* not supported); whether an obligatory field is filled is not checked.
+* Values are in internal format (date YYYYMMDD, leading zeros). Fields that
+* are not sent are saved as RS_REFRESH_FROM_SELECTOPTIONS gives them: the
+* defaults a report sets while it starts are not in there.
+* params: program, variant, description, overwrite,
+*         values = [{"name","sign","option","low","high"}]
+* result: {"program","variant","client","created","read_back","unsent":[..],
+*         "values":[..]}
+*         created false = an own variant was replaced; values = read back;
+*         unsent = fields nobody sent that were saved with a value
+FORM variant_create USING iv_params TYPE string CHANGING ev_subrc TYPE i ev_message TYPE string ev_result TYPE string.
+  TYPES: BEGIN OF ty_val,
+           name   TYPE string,
+           sign   TYPE string,
+           option TYPE string,
+           low    TYPE string,
+           high   TYPE string,
+         END OF ty_val.
+  TYPES ty_vals TYPE STANDARD TABLE OF ty_val WITH DEFAULT KEY.
+  DATA: BEGIN OF ls_input,
+          program     TYPE string,
+          variant     TYPE string,
+          description TYPE string,
+          overwrite   TYPE string,
+          values      TYPE ty_vals,
+        END OF ls_input.
+  DATA: lt_val   TYPE ty_vals,
+        lv_descr TYPE string,
+        lv_over  TYPE string.
+  DATA: ls_val    TYPE ty_val,
+        lv_sprog  TYPE string,
+        lv_svari  TYPE string,
+        lv_prog   TYPE varid-report,
+        lv_vari   TYPE varid-variant,
+        lv_cat    TYPE t000-cccategory,
+        lv_subc   TYPE trdir-subc,
+        lv_secu   TYPE trdir-secu,
+        lv_ename  TYPE varid-ename,
+        lv_aename TYPE varid-aename,
+        lv_own    TYPE c LENGTH 1,
+        lv_ns     TYPE string,
+        lv_space  TYPE trnspace-namespace,
+        lv_role   TYPE trnspace-role,
+        lv_sapns  TYPE trnspace-sapflag,
+        lv_unsent TYPE string,
+        lv_usep   TYPE string,
+        lv_exists TYPE c LENGTH 1,
+        ls_desc   TYPE varid,
+        ls_text   TYPE varit,
+        lt_text   TYPE STANDARD TABLE OF varit,
+        lt_screen TYPE STANDARD TABLE OF rsparams,
+        lt_par    TYPE STANDARD TABLE OF rsparams,
+        lt_rest   TYPE STANDARD TABLE OF rsparams,
+        lt_read   TYPE STANDARD TABLE OF rsparams,
+        ls_scr    TYPE rsparams,
+        ls_par    TYPE rsparams,
+        lv_bad    TYPE string,
+        lv_known  TYPE string,
+        lv_rc     TYPE i,
+        lv_back   TYPE string,
+        lv_made   TYPE string,
+        lv_low    TYPE string,
+        lv_high   TYPE string,
+        lv_line   TYPE string,
+        lv_sep    TYPE string,
+        lt_json   TYPE STANDARD TABLE OF string.
+
+  ev_result = '{}'.
+  ev_subrc  = 4.
+  /ui2/cl_json=>deserialize( EXPORTING json = iv_params CHANGING data = ls_input ).
+  lv_sprog = to_upper( condense( ls_input-program ) ).
+  lv_svari = to_upper( condense( ls_input-variant ) ).
+  lv_descr = ls_input-description.
+  lv_over  = ls_input-overwrite.
+  lt_val   = ls_input-values.
+
+  IF lv_sprog IS INITIAL OR strlen( lv_sprog ) > 40.
+    ev_message = 'VARIANT_CREATE: program is missing or too long'.
+    RETURN.
+  ENDIF.
+  IF lv_sprog CP 'Z*' OR lv_sprog CP 'Y*'.
+    lv_own = 'X'.
+  ELSEIF lv_sprog CP '/*'.
+    FIND REGEX '^(/[^/]+/)' IN lv_sprog SUBMATCHES lv_ns.
+    IF sy-subrc = 0.
+      lv_space = lv_ns.
+      SELECT SINGLE role sapflag FROM trnspace INTO (lv_role, lv_sapns) WHERE namespace = lv_space.
+      IF sy-subrc = 0 AND lv_role = 'P' AND lv_sapns IS INITIAL.
+        lv_own = 'X'.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+  IF lv_own <> 'X'.
+    ev_message = |VARIANT_CREATE: { lv_sprog } is not a customer program (Z*, Y*, own namespace)|.
+    RETURN.
+  ENDIF.
+  IF lv_svari IS INITIAL OR strlen( lv_svari ) > 14 OR lv_svari CN 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-'.
+    ev_message = 'VARIANT_CREATE: the variant name has 1 to 14 characters: A-Z, 0-9, _ and -'.
+    RETURN.
+  ENDIF.
+  IF lt_val IS INITIAL.
+    ev_message = 'VARIANT_CREATE: no values were sent'.
+    RETURN.
+  ENDIF.
+  lv_prog = lv_sprog.
+  lv_vari = lv_svari.
+
+  SELECT SINGLE cccategory FROM t000 INTO lv_cat WHERE mandt = sy-mandt.
+  IF sy-subrc <> 0 OR lv_cat = 'P'.
+    ev_subrc = 8.
+    ev_message = |VARIANT_CREATE: variants are not written in the production client { sy-mandt }|.
+    RETURN.
+  ENDIF.
+
+  SELECT SINGLE subc secu FROM trdir INTO (lv_subc, lv_secu) WHERE name = lv_prog.
+  IF sy-subrc <> 0.
+    ev_message = |VARIANT_CREATE: program { lv_prog } does not exist|.
+    RETURN.
+  ENDIF.
+  IF lv_subc <> '1'.
+    ev_message = |VARIANT_CREATE: { lv_prog } is not an executable program, so it has no variants|.
+    RETURN.
+  ENDIF.
+  IF lv_secu IS NOT INITIAL.
+    AUTHORITY-CHECK OBJECT 'S_PROGRAM'
+      ID 'P_GROUP'  FIELD lv_secu
+      ID 'P_ACTION' FIELD 'VARIANT'.
+    IF sy-subrc <> 0.
+      ev_subrc = 8.
+      ev_message = |VARIANT_CREATE: no authority for variants of { lv_prog } (S_PROGRAM, VARIANT)|.
+      RETURN.
+    ENDIF.
+  ENDIF.
+
+  SELECT SINGLE ename aename FROM varid INTO (lv_ename, lv_aename)
+    WHERE report = lv_prog AND variant = lv_vari.
+  IF sy-subrc = 0.
+    lv_exists = 'X'.
+    IF lv_over <> 'X'.
+      ev_message = |VARIANT_CREATE: variant { lv_vari } of { lv_prog } exists already in client { sy-mandt } - nothing was changed|.
+      RETURN.
+    ENDIF.
+    IF lv_ename <> sy-uname OR ( lv_aename IS NOT INITIAL AND lv_aename <> sy-uname ).
+      ev_subrc = 8.
+      ev_message = |VARIANT_CREATE: variant { lv_vari } of { lv_prog } was made or changed by another user and is not overwritten|.
+      RETURN.
+    ENDIF.
+  ENDIF.
+
+  " The fields of the selection screen: names, kind (P / S) and first values.
+  CALL FUNCTION 'RS_REFRESH_FROM_SELECTOPTIONS'
+    EXPORTING
+      curr_report     = lv_prog
+    TABLES
+      selection_table = lt_screen
+    EXCEPTIONS
+      not_found       = 1
+      no_report       = 2
+      error_message   = 10
+      OTHERS          = 3.
+  IF sy-subrc <> 0 OR lt_screen IS INITIAL.
+    ev_message = |VARIANT_CREATE: the selection screen fields of { lv_prog } could not be read, or it has none - nothing was saved|.
+    RETURN.
+  ENDIF.
+
+  LOOP AT lt_val INTO ls_val.
+    CLEAR ls_par.
+    ls_val-name   = to_upper( condense( ls_val-name ) ).
+    ls_val-sign   = to_upper( condense( ls_val-sign ) ).
+    ls_val-option = to_upper( condense( ls_val-option ) ).
+    IF ls_val-name IS INITIAL OR strlen( ls_val-name ) > 8.
+      ev_message = |VARIANT_CREATE: "{ ls_val-name }" is not a selection screen field name|.
+      RETURN.
+    ENDIF.
+    IF strlen( ls_val-low ) > 45 OR strlen( ls_val-high ) > 45.
+      ev_message = |VARIANT_CREATE: a value of { ls_val-name } is longer than 45 characters|.
+      RETURN.
+    ENDIF.
+    ls_par-selname = ls_val-name.
+    READ TABLE lt_screen INTO ls_scr WITH KEY selname = ls_par-selname.
+    IF sy-subrc <> 0.
+      lv_bad = |{ lv_bad } { ls_val-name }|.
+      CONTINUE.
+    ENDIF.
+    ls_par-kind = ls_scr-kind.
+    ls_par-low = ls_val-low.
+    IF ls_par-kind = 'S'.
+      IF ls_val-sign IS INITIAL.
+        ls_val-sign = 'I'.
+      ENDIF.
+      IF ls_val-option IS INITIAL.
+        IF ls_val-high IS NOT INITIAL.
+          ls_val-option = 'BT'.
+        ELSEIF ls_val-low CS '*'.
+          ls_val-option = 'CP'.
+        ELSE.
+          ls_val-option = 'EQ'.
+        ENDIF.
+      ENDIF.
+      IF ( ls_val-sign <> 'I' AND ls_val-sign <> 'E' )
+         OR ( ls_val-option <> 'EQ' AND ls_val-option <> 'NE' AND ls_val-option <> 'GT' AND ls_val-option <> 'GE'
+          AND ls_val-option <> 'LT' AND ls_val-option <> 'LE' AND ls_val-option <> 'BT' AND ls_val-option <> 'NB'
+          AND ls_val-option <> 'CP' AND ls_val-option <> 'NP' ).
+        ev_message = |VARIANT_CREATE: { ls_val-name } has an unknown sign or option|.
+        RETURN.
+      ENDIF.
+      ls_par-sign   = ls_val-sign.
+      ls_par-option = ls_val-option.
+      ls_par-high   = ls_val-high.
+    ELSE.
+      READ TABLE lt_par TRANSPORTING NO FIELDS WITH KEY selname = ls_par-selname.
+      IF sy-subrc = 0 OR ls_val-high IS NOT INITIAL.
+        ev_message = |VARIANT_CREATE: { ls_val-name } is a parameter and takes one value|.
+        RETURN.
+      ENDIF.
+    ENDIF.
+    APPEND ls_par TO lt_par.
+  ENDLOOP.
+  IF lv_bad IS NOT INITIAL.
+    LOOP AT lt_screen INTO ls_scr.
+      IF ls_scr-selname <> ls_par-selname OR lv_known IS INITIAL.
+        lv_known = |{ lv_known } { ls_scr-selname }|.
+      ENDIF.
+      ls_par-selname = ls_scr-selname.
+    ENDLOOP.
+    ev_message = |VARIANT_CREATE: not on the selection screen of { lv_prog }:{ lv_bad } - its fields:{ lv_known }|.
+    RETURN.
+  ENDIF.
+  LOOP AT lt_screen INTO ls_scr.
+    READ TABLE lt_par TRANSPORTING NO FIELDS WITH KEY selname = ls_scr-selname.
+    IF sy-subrc = 0 OR ( ls_scr-kind = 'S' AND ls_scr-option IS INITIAL ).
+      CONTINUE.
+    ENDIF.
+    APPEND ls_scr TO lt_rest.
+    " saved with a value nobody asked for: a radio button of the same group as
+    " one that was sent would leave two of them set
+    IF ls_scr-low IS NOT INITIAL OR ls_scr-high IS NOT INITIAL.
+      CONCATENATE lv_unsent lv_usep '"' ls_scr-selname '"' INTO lv_unsent.
+      lv_usep = ','.
+    ENDIF.
+  ENDLOOP.
+  APPEND LINES OF lt_rest TO lt_par.
+
+  ls_desc-mandt      = sy-mandt.
+  ls_desc-report     = lv_prog.
+  ls_desc-variant    = lv_vari.
+  ls_desc-environmnt = 'A'. " dialog and background
+  ls_desc-version    = '1'.
+  ls_desc-mlangu     = sy-langu.
+  ls_desc-ename      = sy-uname.
+  ls_desc-edat       = sy-datum.
+  ls_desc-etime      = sy-uzeit.
+  ls_text-mandt      = sy-mandt.
+  ls_text-langu      = sy-langu.
+  ls_text-report     = lv_prog.
+  ls_text-variant    = lv_vari.
+  ls_text-vtext      = lv_descr.
+  IF ls_text-vtext IS INITIAL.
+    ls_text-vtext    = lv_vari.
+  ENDIF.
+  APPEND ls_text TO lt_text.
+
+  IF lv_exists = 'X'.
+    CALL FUNCTION 'RS_CHANGE_CREATED_VARIANT'
+      EXPORTING
+        curr_report               = lv_prog
+        curr_variant              = lv_vari
+        vari_desc                 = ls_desc
+      TABLES
+        vari_contents             = lt_par
+        vari_text                 = lt_text
+      EXCEPTIONS
+        illegal_report_or_variant = 1
+        illegal_variantname       = 2
+        not_authorized            = 3
+        not_executed              = 4
+        report_not_existent       = 5
+        report_not_supplied       = 6
+        variant_locked            = 8
+        error_message             = 10
+        OTHERS                    = 9.
+    lv_rc = sy-subrc.
+    lv_made = 'false'.
+  ELSE.
+    CALL FUNCTION 'RS_CREATE_VARIANT'
+      EXPORTING
+        curr_report               = lv_prog
+        curr_variant              = lv_vari
+        vari_desc                 = ls_desc
+      TABLES
+        vari_contents             = lt_par
+        vari_text                 = lt_text
+      EXCEPTIONS
+        illegal_report_or_variant = 1
+        illegal_variantname       = 2
+        not_authorized            = 3
+        not_executed              = 4
+        report_not_existent       = 5
+        report_not_supplied       = 6
+        variant_exists            = 7
+        variant_locked            = 8
+        error_message             = 10
+        OTHERS                    = 9.
+    lv_rc = sy-subrc.
+    lv_made = 'true'.
+  ENDIF.
+  IF lv_rc <> 0.
+    IF lv_rc = 10.
+      MESSAGE ID sy-msgid TYPE 'E' NUMBER sy-msgno WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4 INTO ev_message.
+    ENDIF.
+    ROLLBACK WORK.
+    ev_subrc = 8.
+    CASE lv_rc.
+      WHEN 10. " the message itself
+      WHEN 1 OR 2. ev_message = 'the report or the variant name is not accepted'.
+      WHEN 3. ev_message = 'no authority'.
+      WHEN 7. ev_message = 'the variant exists already'.
+      WHEN 8. ev_message = 'the variant is locked by another user'.
+      WHEN OTHERS. ev_message = |SAP did not save it (reason { lv_rc })|.
+    ENDCASE.
+    ev_message = |VARIANT_CREATE: { lv_vari } of { lv_prog }: { ev_message }|.
+    RETURN.
+  ENDIF.
+  COMMIT WORK.
+  SELECT SINGLE ename FROM varid INTO lv_ename
+    WHERE report = lv_prog AND variant = lv_vari.
+  IF sy-subrc <> 0.
+    ev_subrc = 8.
+    ev_message = |VARIANT_CREATE: SAP reported no error, but variant { lv_vari } of { lv_prog } does not exist|.
+    RETURN.
+  ENDIF.
+
+  " Saved. What SAP holds now is read back; a failure here must not look like
+  " a variant that was not saved.
+  lv_back = 'false'.
+  TRY.
+      CALL FUNCTION 'RS_VARIANT_CONTENTS'
+        EXPORTING
+          report               = lv_prog
+          variant              = lv_vari
+          move_or_write        = 'M'
+        TABLES
+          valutab              = lt_read
+        EXCEPTIONS
+          variant_non_existent = 1
+          variant_obsolete     = 2
+          error_message        = 10
+          OTHERS               = 3.
+      IF sy-subrc = 0.
+        lv_back = 'true'.
+      ENDIF.
+    CATCH cx_root.
+      CLEAR lt_read.
+  ENDTRY.
+  LOOP AT lt_read INTO ls_par.
+    lv_low  = ls_par-low.
+    lv_high = ls_par-high.
+    PERFORM remote_read_escape CHANGING lv_low.
+    PERFORM remote_read_escape CHANGING lv_high.
+    CONCATENATE lv_sep '{"name":"' ls_par-selname '","kind":"' ls_par-kind '","sign":"' ls_par-sign
+                '","option":"' ls_par-option '","low":"' lv_low '","high":"' lv_high '"}' INTO lv_line.
+    APPEND lv_line TO lt_json.
+    lv_sep = ','.
+  ENDLOOP.
+  CONCATENATE LINES OF lt_json INTO lv_line.
+  CONCATENATE '{"program":"' lv_prog '","variant":"' lv_vari '","client":"' sy-mandt '","created":' lv_made
+              ',"read_back":' lv_back ',"unsent":[' lv_unsent '],"values":[' lv_line ']}' INTO ev_result.
+  ev_subrc = 0.
+  ev_message = 'OK'.
 ENDFORM.

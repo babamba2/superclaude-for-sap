@@ -41,8 +41,10 @@ const LAUNCHER = resolve(VENDOR_DIR, 'dist', 'server', 'launcher.js');
 // Then 4.17.0: the experimental OData source backend (SAP_SOURCE_BACKEND).
 // Then 4.18.0: masked reads keep plain X / blank flags clear on ECC and name why
 // a column is masked (masking.reasons).
+// Then 4.19.0: GetRemoteJobLog, CreateProgramVariant, the MCP_HR_DATA switch, and
+// ActivateObjects by name for DDIC objects on ECC.
 // On origin main.
-const DEFAULT_PINNED_SHA = 'ed64f80dcf7ec21694ee0f0e6451572305b3adb1';
+const DEFAULT_PINNED_SHA = '32fdca9d3130252103ab5c5b96b79039473e5a32';
 // Env override for maintainers / CI testing an unreleased vendor commit. Must
 // be a 40-hex SHA; anything else is rejected so the override cannot be an
 // accidental branch name like "main".
