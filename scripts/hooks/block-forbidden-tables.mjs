@@ -12,7 +12,10 @@
  *   - standard — minimal + Protected Business Data
  *   - strict   — everything (default)
  *   - custom   — minimal + `.sc4sap/blocklist-custom.txt` (minimal always applies)
- *   - off      — no table check (the hook exits allow)
+ *   - off      — no table check, except HR data
+ *
+ * HR data has its own switch (sap.env MCP_HR_DATA, ../lib/hr-data.mjs): blocked on every profile, `off`
+ * included, unless the user set it to allow.
  *
  * Any profile except `off` additionally honors `.sc4sap/blocklist-extend.txt` (one
  * table name / pattern per line) if present.
@@ -26,6 +29,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveConfigJsonPath, workspaceOverride } from '../lib/profile-resolve.mjs';
+import { hrDataAllowed, hrRules, withoutHr } from '../lib/hr-data.mjs';
 import { patchMixOf, sourcePatchesOf, sourceTextOf } from '../lib/source-file-input.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -497,7 +501,8 @@ async function main() {
 
   const { configPath, projectDir } = resolveProjectConfig();
   const profile = loadProfile(configPath);
-  if (profile === 'off') process.exit(0); // guard disabled by the user for this profile
+  const hrOpen = hrDataAllowed(projectDir);
+  if (profile === 'off' && hrOpen) process.exit(0); // guard disabled by the user for this profile
 
   let builtin;
   try { builtin = loadBuiltinBlocklist(); }
@@ -512,7 +517,10 @@ async function main() {
   const extend = loadTextList(extendPath, { category: 'User Extended', tier: 'minimal' });
   const custom = profile === 'custom' ? loadTextList(customPath, { category: 'User Custom', tier: 'minimal' }) : { exact: new Map(), patterns: [] };
 
-  const blocklist = mergeLists(filtered, extend, custom);
+  // off: only the HR rule is left
+  const blocklist = profile === 'off' ? hrRules()
+    : hrOpen ? mergeLists(withoutHr(filtered), extend, custom)
+      : mergeLists(filtered, hrRules(), extend, custom);
 
   const tables = extractTables(toolName, toolInput);
   const hits = [];

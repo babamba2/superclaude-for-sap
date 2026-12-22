@@ -165,6 +165,10 @@ Deletes a Z/Y SmartForm of a **local** package (`$TMP`, `$…`) with its generat
 
 Until step 2 is done the tools answer with an install hint (`Unknown action: SSF_UPLOAD_XML` / `SSF_DELETE_FORM`).
 
+## Dispatcher action VARIANT_CREATE (CreateProgramVariant)
+
+Saves a variant of a customer report with `RS_CREATE_VARIANT` (`RS_CHANGE_CREATED_VARIANT` on `overwrite`) and reads it back with `RS_VARIANT_CONTENTS`. In every dispatcher source; no extra function module. Needs S_PROGRAM (`VARIANT`) when the report has an authorization group. Test: a report of your own with one parameter and one select-option; call it, open the variant in SE38, call it again (refused, nothing changed), then delete the variant.
+
 ## ZMCP_MSAG_UPDATE + dispatcher action MSAG_UPDATE (UpdateMessageClass)
 
 The ZMCP_ADT_UTILS route of `UpdateMessageClass`. Adds and changes go through ADT first; **deletes** always come here (ADT on S/4HANA keeps messages a PUT does not list and answers 423 to a message DELETE), and adds / changes come here when the ADT route fails. Writes like SE91: `T100` in the master language of the class (`T100A`), `T100U` (last changer, self-explanatory flag `'3'`), `T100A` last change; a delete removes every language plus `T100O` / `T100X` and the empty self-explanatory header (`DOKIL` `NA`, `TXTLINES` 0). Each touched message goes on the request with `RS_CORR_INSERT` object class `'T100'` (LIMU MESS; nothing extra when the task already holds R3TR MSAG). All or nothing: every change is checked before the class is locked (`ENQUEUE_ES_MSGID`). **Writes — DEV systems only.** ECC / BASIS 7.40+ (`/UI2/CL_JSON`); no 7.31 variant.

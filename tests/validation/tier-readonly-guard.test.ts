@@ -77,6 +77,13 @@ describe('tier-readonly-guard', () => {
     }
   });
 
+  it('lets a test variant be saved on QA, never on PRD or an unknown tier', () => {
+    expect(decide('DEV', 'CreateProgramVariant')).toBe('allow');
+    expect(decide('QA', 'CreateProgramVariant')).toBe('allow');
+    for (const tier of ['PRD', 'QAS', 'PROD', 'TYPO']) expect(decide(tier, 'CreateProgramVariant')).toBe('deny');
+    expect(decide('QA', 'CreateProgram')).toBe('deny'); // the exact name only
+  });
+
   it('keeps the existing matrix: mutations blocked on QA / PRD, RunUnitTest allowed on QA only', () => {
     expect(decide('PRD', 'CreateClass')).toBe('deny');
     expect(decide('QA', 'UpdateProgram')).toBe('deny');

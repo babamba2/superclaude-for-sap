@@ -19,7 +19,7 @@
  *        RuntimeCreateProfilerTraceParameters,
  *        RenderSmartForm, RenderAdobeForm (they run the form's code),
  *        GetStandardText (reads SO10 text by name)
- *   QA:  same as PRD except RunUnitTest is allowed
+ *   QA:  same as PRD except RunUnitTest and CreateProgramVariant (test input values, no object) are allowed
  *   DEV: nothing blocked.
  *
  * Known unguarded vector (tracked separately, deliberately NOT blocked here):
@@ -59,7 +59,7 @@ const RUNTIME_EXEC = new Set([
   'RenderSmartForm',
   'RenderAdobeForm',
 ]);
-const QA_ALLOW = new Set(['RunUnitTest']);
+const QA_ALLOW = new Set(['RunUnitTest', 'CreateProgramVariant']);
 // Read tools that stay on development profiles: they read free text by name
 // (SO10 standard texts can carry business wording). Same set as the MCP
 // server's DEV_ONLY_READ_TOOLS.
@@ -144,11 +144,11 @@ function checkAllowed(toolName, tier) {
   if (tier === 'DEV') return null;
   if (toolName === 'ReloadProfile') return null;
 
+  if (tier === 'QA' && QA_ALLOW.has(toolName)) return null;
   if (isMutation(toolName)) {
     return `${toolName} mutates SAP objects; only DEV profiles may mutate.`;
   }
   if (RUNTIME_EXEC.has(toolName)) {
-    if (tier === 'QA' && QA_ALLOW.has(toolName)) return null;
     return `${toolName} executes ABAP code on the server and is blocked on ${tier} profiles.`;
   }
   if (DEV_ONLY_READ.has(toolName)) {

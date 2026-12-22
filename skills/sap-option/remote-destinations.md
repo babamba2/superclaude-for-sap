@@ -28,7 +28,7 @@ The tool never guesses a destination. Called without one, it returns this list s
 
 ## Notes for the user
 
-- The connected system needs the `REMOTE_READ` action in `ZMCP_ADT_DISPATCH` (sc4sap `abap/zmcp_adt_dispatch.abap` / `_ecc.abap`). Without it the tool returns an upload hint.
+- The connected system needs the `REMOTE_READ` action in `ZMCP_ADT_DISPATCH` (sc4sap `abap/zmcp_adt_dispatch.abap` / `_ecc.abap`). Without it the tool returns an upload hint. `GetRemoteJobLog` (job log of one job there) uses the same list and needs `REMOTE_JOBLOG`.
 - The RFC user of the destination needs `S_TABU_DIS` / `S_TABU_NAM` in the remote system for the tables read.
 - Rows are real data: mask personal fields before using them as test data. The table blocklist applies as for `GetTableContents`.
 - Filter on key / indexed fields. A non-indexed condition on a large remote table can run past the client timeout while the remote work process keeps running.

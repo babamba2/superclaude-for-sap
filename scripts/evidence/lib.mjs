@@ -23,7 +23,7 @@ export function handlerName(toolName) {
 }
 
 export function isWriteTool(handler) {
-  return WRITE_PREFIXES.some((p) => handler.startsWith(p)) && handler !== 'CreateTransport';
+  return WRITE_PREFIXES.some((p) => handler.startsWith(p)) && handler !== 'CreateTransport' && handler !== 'CreateProgramVariant';
 }
 
 export const sha256 = (s) => createHash('sha256').update(String(s)).digest('hex');

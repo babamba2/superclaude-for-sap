@@ -26,7 +26,7 @@ Every response triggered by this skill MUST begin with `[Model: <main-model> · 
 - User says "change the industry", "change industry", "switch industry", "switch to retail", "switch to cosmetics" — route to the **Industry selection** flow described in `<Industry_Selection>` (updates `SAP_INDUSTRY` in `sap.env` and `industry` in `config.json` atomically).
 - User says "hud", "show status", "show system info", "current SAP status", "which system am I connected to" — run the status snapshot (workflow step 3) and stop there unless the user then asks to edit.
 - User says "switch profile", "switch to KR-QA", "change system", "use the PRD system", "list profiles", "add a new profile", "register another system", "remove profile", "edit KR-DEV", "rotate credentials for KR-PRD" — route to the **Profile management** flow described in `<Profile_Management>` (see [`profile-management.md`](profile-management.md)).
-- User wants to change blocklist tier (`MCP_BLOCKLIST_PROFILE`) or manage `MCP_ALLOW_TABLE` / `MCP_BLOCKLIST_EXTEND`.
+- User wants to change blocklist tier (`MCP_BLOCKLIST_PROFILE`) or manage `MCP_ALLOW_TABLE` / `MCP_BLOCKLIST_EXTEND`, or HR data (`MCP_HR_DATA`).
 - User is rotating credentials, moving to a new SAP system, or flipping language/client.
 - After `/sc4sap:setup` if the user wants to adjust without re-running full setup.
 - User says "model dispatch", "dispatch mode", "let me choose the model", "ask me which model", "user-defined model", "auto dispatch" — route to the **Model dispatch** flow (see `<Model_Dispatch>`), which edits `~/.sc4sap/preferences.json` → `modelDispatch`, not `sap.env`.
@@ -51,6 +51,7 @@ Contents (only show rows you could resolve):
 - **Inactive objects**: `<count>` (0 = green, >0 = red)   *(from `GetInactiveObjects`)*
 - **Active transport (pinned)**: `<TRKORR> — <description>` if present in `config.json` → `activeTransport`, else "-"
 - **Blocklist (L4, MCP env)**: profile `<MCP_BLOCKLIST_PROFILE or "standard (default)">` · extend `<n>` entries · allow `<n>` entries
+- **HR data**: `<MCP_HR_DATA or "block (default)">`
 - **Blocklist (L3, PreToolUse hook)**: profile `<config.json blocklistProfile>` · extend/custom file presence
 - **Model dispatch**: `<auto (default) | user-defined>` — from `~/.sc4sap/preferences.json` → `modelDispatch`
 - **Cost mode**: `<standard (default) | eco>[ · eco: <skills>]` — from `~/.sc4sap/preferences.json` → `costMode` / `costModeBySkill`
@@ -87,6 +88,7 @@ Blocklist policy (optional — guard for `GetTableContents` / `GetSqlQuery`):
 - `MCP_BLOCKLIST_PROFILE`  — `minimal` | `standard` | `strict` | `off`  (default: `standard`)
 - `MCP_BLOCKLIST_EXTEND`   — comma-separated extra table names / patterns (always denied)
 - `MCP_ALLOW_TABLE`        — comma-separated whitelist for audited bypass
+- `MCP_HR_DATA`            — `block` (default) | `allow`: HR data on every read path (tables, views, other systems, job logs), independent of the blocklist profile
 
 RFC backend (optional — selects transport for Screen / GUI Status / Text Element ops):
 - `SAP_RFC_BACKEND` — `odata` (default) | `soap` | `nco` (`native` / `gateway` / `zrfc` were removed in MCP 4.10.0); NCo keys `SAP_CONNECTION_TYPE`, `SAP_NCO_*`
@@ -152,6 +154,7 @@ See [remote-destinations.md](remote-destinations.md). SM59 destinations saved by
 - `SAP_INDUSTRY`: must be one of the 15 canonical keys listed in `<Managed_Keys>`. Reject unknown values; offer the selection menu from `<Industry_Selection>`. Lowercase, hyphen-separated (e.g., `food-beverage`, not `Food_Beverage`).
 - `TLS_REJECT_UNAUTHORIZED`: `0` or unset. Warn that `0` is dev-only.
 - `MCP_BLOCKLIST_PROFILE`: one of `minimal` | `standard` | `strict` | `off`. If user chooses `off`, require explicit confirmation ("This disables ALL row-extraction guards. Type `I UNDERSTAND` to proceed.").
+- `MCP_HR_DATA`: `block` | `allow`. `allow` only when the user asks for it: say that it opens personal data, production included, and require `I UNDERSTAND`. Never propose it to get past a refusal.
 - `MCP_BLOCKLIST_EXTEND` / `MCP_ALLOW_TABLE`: comma-separated uppercase table names (`[A-Z0-9_*]+` allowed; `*` is glob). Strip whitespace around commas.
 - When adding to `MCP_ALLOW_TABLE`, explicitly warn that each entry is audited to stderr and is a soft bypass of the blocklist — user should remove entries when no longer needed.
 - `SAP_PASSWORD`: no validation on content (may contain anything), but refuse empty.

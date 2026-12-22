@@ -18,6 +18,7 @@ Create / Update / Delete handlers for ABAP object lifecycle. Part of [sc4sap-mcp
 - mcp__plugin_sc4sap_sap__CreateMetadataExtension
 - mcp__plugin_sc4sap_sap__CreatePackage
 - mcp__plugin_sc4sap_sap__CreateProgram
+- mcp__plugin_sc4sap_sap__CreateProgramVariant
 - mcp__plugin_sc4sap_sap__CreateScreen
 - mcp__plugin_sc4sap_sap__CreateServiceBinding
 - mcp__plugin_sc4sap_sap__CreateServiceDefinition
