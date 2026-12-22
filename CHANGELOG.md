@@ -9,6 +9,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 - **One window for SAP ID and password:** `password-prompt.mjs` gains `promptCredentials` (the masked password window first asks the SAP user, checked against the user-name rule, then the password). `sap-profile-cli add` takes `usernamePrompt` and returns the `username` it got; `set-password <alias> --ask-user` changes user and password together. The password still goes only from the window to the OS store.
 
+### Fixed
+
+- **role-matrix reads roles from SAP again:** the evidence guard took the role-name wildcard of `build-role-doc.mjs sync --patterns "Z*"` for a file wildcard and refused the command. In that one command the wildcard of the quoted pattern no longer counts; every other check of the guard still runs on it.
+
 ## [1.3.4] — 2026-12-15
 
 ### Added

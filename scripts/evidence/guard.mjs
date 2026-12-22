@@ -28,6 +28,8 @@ const PT_PATH = resolve(GUARD_DIR, '..', 'program-test', 'pt.mjs');
 // The allow-listed md-to-html.mjs / build-receipt.mjs: this plugin's own copies, resolved the same way.
 const MD_PATH = resolve(GUARD_DIR, '..', 'spec', 'md-to-html.mjs');
 const BR_PATH = resolve(GUARD_DIR, 'build-receipt.mjs');
+// role-matrix's script, whose --patterns value holds SAP role-name wildcards (withoutRoleWildcards).
+const ROLE_PATH = resolve(GUARD_DIR, '..', 'role', 'build-role-doc.mjs');
 const normPath = (p) => resolve(p).replace(/\\/g, '/').toLowerCase();
 const WIN = process.platform === 'win32';
 /** A Git Bash drive path (/c/Users/…) as Windows reads it (C:/Users/…); other paths unchanged. */
@@ -74,7 +76,8 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 //     whose cwd is inside the home climbing out of it;
 //   - interpreter one-liners (node -e, python -c, powershell -c, bash -c, …) and encoded
 //     PowerShell that reference the sc4sap home or the user's home folder.
-// Allowed despite the above: only the two whole commands of allowListedCommand (below).
+// Allowed despite the above: only the two whole commands of allowListedCommand (below). The * of role-matrix's
+// role-name patterns does not count as a wildcard (withoutRoleWildcards).
 const MASK_KEY = /mask\.key/i;
 const WIDE_READ = /[*?]|(?:^|\s)-[a-zA-Z]*[rR][a-zA-Z]*\b|-Recurse\b|\s\/s\b|\btar\b|\bzip\b|\brobocopy\b|\bxcopy\b/;
 const MOVE_ONLY = /^\s*(?:rm|mv|mkdir|rmdir|Remove-Item|Move-Item|New-Item)\b/i;
@@ -140,6 +143,26 @@ export function allowListedCommand(command, cwd) {
   }
   const br = c.match(AL_BR);
   return !!br && scriptPath(br[1], base, BR_PATH);
+}
+
+// ── role-name patterns of role-matrix ────────────────────────────────────────
+// `build-role-doc.mjs sync --patterns "Z_PM*,ZPM*" --dir <project>/.sc4sap/work/…/roles`: the * is a role-name
+// wildcard for SAP, not a file wildcard. Only when the WHOLE command is this plugin's own build-role-doc.mjs with
+// `sync`, no shell syntax and exactly one quoted --patterns value of role-name characters, the * of that value is
+// left out of the text the checks below see. Nothing is allowed by this: every check still runs on the rest, so a
+// * elsewhere, a profile folder or a chained command is refused as before.
+const ROLE_SYNC = new RegExp(String.raw`^node[ \t]+${AL_TOK}[ \t]+sync[ \t]`);
+const ROLE_PATTERNS = /(\s--patterns[ \t]+)(["'])([A-Za-z0-9_/*]+(?:[, ]+[A-Za-z0-9_/*]+)*)\2(?=[ \t]|$)/g;
+/** The command with the * of its role-name patterns left out; unchanged when it is not such a sync call. */
+export function withoutRoleWildcards(command, cwd) {
+  const c = String(command).trim();
+  const script = c.match(ROLE_SYNC);
+  if (!script || !scriptPath(script[1], cwd, ROLE_PATH)) return command;
+  if (c.split('--patterns').length !== 2 || [...c.matchAll(ROLE_PATTERNS)].length !== 1) return command;
+  // a quote still open before the flag: its "value" would lie outside the quotes, where the shell expands the *
+  if (/["']/.test(c.slice(0, c.indexOf('--patterns')).replace(/"[^"]*"|'[^']*'/g, ''))) return command;
+  const plain = c.replace(ROLE_PATTERNS, (_, flag, q, names) => `${flag}${q}${names.replace(/\*/g, '')}${q}`);
+  return AL_FORBIDDEN.test(plain) ? command : plain;
 }
 const sc4sapHome = () => resolve(process.env.SC4SAP_HOME_DIR || join(homedir(), '.sc4sap'));
 const within = (child, parent) => {
@@ -364,7 +387,7 @@ export function maskKeyRefusal(payload) {
     if (!profileFile && (within(profiles, root) || within(root, profiles))) return `${reason}; grep a single file such as config.json instead`;
   }
   if (SHELL_TOOLS.has(tool)) {
-    const raw = String(input.command || '');
+    const raw = withoutRoleWildcards(String(input.command || ''), payload?.cwd);
     const full = flatten(raw);
     const fullNb = flattenNoBackslash(raw);
     // the shell already sits in a profile folder (its working directory persists)
