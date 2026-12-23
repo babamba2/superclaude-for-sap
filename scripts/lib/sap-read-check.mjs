@@ -1,7 +1,7 @@
 // Table reads that fail, or remote ones that mostly do, recognised before SAP is called, with the call to make instead:
 // GetTableContents with a condition, GetSqlQuery statements a system below BASIS 7.50 cannot answer, GetRemoteTableContents
 // without a field list or of a table not looked up in that system yet. Used by scripts/hooks/sap-read-check.mjs.
-// Same rules as the desktop apps' bridge/sap-read-check.cjs; this file is identical in sc4sap and sc4sap_hanta.
+// Same rules as the desktop apps' bridge/sap-read-check.cjs; the CLI edition of the plugin carries the same code.
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';

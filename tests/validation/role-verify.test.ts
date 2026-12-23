@@ -107,10 +107,10 @@ describe('role-verify: compare', () => {
 describe('role-verify: the check on the document, apply, cover', () => {
   it('keeps the check through normalize, shows it on the cover, applies SAP\'s side row by row', () => {
     const result = compareRoles(doc(), rows(), { withUsers: true, today: '2026-11-18' });
-    const checked = withCheck(doc(), result, { date: '2026-11-18', system: 'HKT-DEV', tier: 'DEV', withUsers: true });
+    const checked = withCheck(doc(), result, { date: '2026-11-18', system: 'DEVSYS01', tier: 'DEV', withUsers: true });
     const again = normalizeModel(JSON.parse(JSON.stringify(checked)));
     expect(again.sapCheck.counts).toEqual({ ok: 0, diff: 3, missing: 1 });
-    expect(deriveView(again).checks.find((c) => c.text === 'sapVerify')).toMatchObject({ sev: 'warn', ref: '2026-11-18 · HKT-DEV · 0 / 3 / 1' });
+    expect(deriveView(again).checks.find((c) => c.text === 'sapVerify')).toMatchObject({ sev: 'warn', ref: '2026-11-18 · DEVSYS01 · 0 / 3 / 1' });
     expect(deriveView(doc()).checks.find((c) => c.text === 'sapVerifyNone')).toBeTruthy();
     // a design-stage document without technical (PFCG) roles gets no "not checked yet" line (team-lead, 2026-11-18)
     expect(deriveView(normalizeModel({ broles: [{ id: 'MM-01', name: 'Buyer' }] })).checks.some((c) => c.text.startsWith('sapVerify'))).toBe(false);

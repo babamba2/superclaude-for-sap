@@ -1,7 +1,7 @@
 // SAP table reads that fail are refused before the call, with the call to make instead
 // (scripts/lib/sap-read-check.mjs, scripts/hooks/sap-read-check.mjs). No SAP, no real profile: profiles, project and the
 // temp folder with the lookup notes are throwaway folders. The statements are also compared with the server's own parser
-// in the sc4sap_hanta repository, whose copy of this test does that.
+// in the CLI edition of the plugin, whose copy of this test does that.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
