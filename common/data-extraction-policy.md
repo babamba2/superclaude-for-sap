@@ -113,6 +113,16 @@ A `warn`-tier extraction may be authorized per-task when the business need is re
 
 Approval applies to **one session and one scope** — not a permanent bypass.
 
+## Reads That Fail — Write Them Right the First Time
+
+For reads this policy allows. The `sap-read-check` hook refuses the wrong forms before SAP is called and names the call to make.
+
+| Tool | Rule |
+|---|---|
+| `GetTableContents` | Has no `where`. A condition → `GetSqlQuery` with `sql_query` and `row_number`. |
+| `GetSqlQuery` on BASIS < 7.50 (`ABAP_RELEASE`) | One table per statement: `SELECT f1, f2 FROM tab WHERE …` or `SELECT COUNT(*) FROM tab WHERE …`. Fields separated by **commas** — a list with spaces is taken for one field name. No JOIN, UNION, GROUP BY, HAVING, other aggregates, sub-query, CASE, field alias (`AS`) or CLIENT SPECIFIED: read the tables one by one (keys in `IN (…)`), total the rows yourself, pass another client in the `client` field. SAP business tables (delivery class A, e.g. `BSID`) are readable there only when the profile's blocklist is `off` in both layers: `TABLE_READ: table … is not allowed` under any other value means the table does not exist (check the name with `GetTable`) or that setting closes it. In the second case say so; only the user changes it. |
+| `GetRemoteTableContents` | `destination` is required — without one the tool lists the saved destinations; ask the user which. Before the first read of a table look up its fields there: `table_name` `DD03L`, `fields` `["FIELDNAME","LENG"]`, `where` `TABNAME = '<TABLE>' AND AS4LOCAL = 'A'`, `max_rows` 1000 (the default 100 cuts a wide table; this describes the table, it is no business data). No rows = the table is not in that system: tell the user. Always pass `fields`, together at most 450 characters (a row over 512 fails); split a wider read into calls that each carry the key fields. In a program-test run read only the planned tables, no DD03L. |
+
 ## Defense Layers
 
 This policy is one of four enforcement layers:

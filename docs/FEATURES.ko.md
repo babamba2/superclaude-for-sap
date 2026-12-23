@@ -528,6 +528,7 @@ ECC 7.40(BASIS 7.40, SAP_SYSTEM_TYPE=onprem, SAP_VERSION=ECC, ABAP_RELEASE=740)�
 | PreToolUse (SAP 도구) | `permission-approver.mjs` | SAP MCP 호출을 자동 승인해서 파이프라인과 그 에이전트가 호출마다 묻지 않고 돌아가요. 행 데이터 읽기(`GetTableContents`, `GetRemoteTableContents`, `GetSqlQuery`)와 업무 액션(`PreviewBusinessAction`, `ExecuteBusinessAction`)은 예외로, 항상 확인을 물어요 하나만 예외예요. `stock-cbo` 방식의 DD* 리포지토리 메타데이터를 읽는 `GetSqlQuery`는 자동 승인돼요. |
 | PreToolUse (행 읽기, 소스 쓰기) | `hooks/block-forbidden-tables.mjs` | 🔒 데이터 추출 차단 목록 (아래) — Create / Update로 작성한 테스트 코드와 CDS 뷰도 대상이에요. 행을 읽을 수 있는 경로이기 때문이에요 |
 | PreToolUse (행 읽기) | `program-test/pt-gate.mjs` | program-test 실행 중: 실행의 `mask` 없는 읽기와, 실행 자체 destination 밖의 운영 읽기를 거부해요 |
+| PreToolUse (행 읽기) | `hooks/sap-read-check.mjs` | 실패할 테이블 조회를 SAP에 보내기 전에 거부하고, 대신 보낼 호출을 알려 줘요 |
 | PreToolUse (파일 도구) | `evidence/guard.mjs` | 에이전트는 스크립트가 소유한 증빙 파일(영수증, 마스킹된 행, 하네스)을 쓸 수 없어요 |
 | PostToolUse (SAP 도구) | `evidence/record.mjs` | MCP 응답을 실행의 증빙 원장에 기록해요 |
 | PostToolUseFailure | `post-tool-use-failure.mjs` | 재시도 안내를 위해 실패와 재시도 횟수를 기록해요 |

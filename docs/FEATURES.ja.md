@@ -528,6 +528,7 @@ ECC 7.40（BASIS 7.40、SAP_SYSTEM_TYPE=onprem、SAP_VERSION=ECC、ABAP_RELEASE=
 | PreToolUse（SAP ツール） | `permission-approver.mjs` | SAP の MCP 呼び出しを自動承認し、パイプラインとそのエージェントが呼び出しごとの確認なしで動けるようにします — ただし、行データの読み取り（`GetTableContents`、`GetRemoteTableContents`、`GetSqlQuery`）と業務アクション（`PreviewBusinessAction`、`ExecuteBusinessAction`）は除き、これらは常に確認が出ます 唯一の例外として、`stock-cbo` と同じ形で DD* リポジトリメタデータを読む `GetSqlQuery` は自動承認されます。 |
 | PreToolUse（行の読み取り、ソースの書き込み） | `hooks/block-forbidden-tables.mjs` | 🔒 データ抽出ブロックリスト（下記）— 行を読める経路である、Create / Update 経由で書かれるテストコードや CDS ビューにも適用されます |
 | PreToolUse（行の読み取り） | `program-test/pt-gate.mjs` | program-test の実行中：実行の `mask` のない読み取りと、実行自身の接続先以外への本番の読み取りを拒否します |
+| PreToolUse（行の読み取り） | `hooks/sap-read-check.mjs` | 失敗するテーブル読み取りを SAP に送る前に拒否し、代わりの呼び出しを示します |
 | PreToolUse（ファイルツール） | `evidence/guard.mjs` | エージェントは、スクリプトが管理する証跡ファイル（レシート、マスク済みの行、ハーネス）を書き込めません |
 | PostToolUse（SAP ツール） | `evidence/record.mjs` | MCP の応答を、実行の証跡台帳に記録します |
 | PostToolUseFailure | `post-tool-use-failure.mjs` | リトライの指針のために、失敗とリトライ回数を記録します |
