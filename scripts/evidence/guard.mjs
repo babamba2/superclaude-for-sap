@@ -83,7 +83,7 @@ const WIDE_READ = /[*?]|(?:^|\s)-[a-zA-Z]*[rR][a-zA-Z]*\b|-Recurse\b|\s\/s\b|\bt
 const MOVE_ONLY = /^\s*(?:rm|mv|mkdir|rmdir|Remove-Item|Move-Item|New-Item)\b/i;
 const CHAINED = /;|&&|\|\||\||\$\(|`|\n|\r/;
 const CD_LIKE = /(?:^|[;&|\s])(?:cd|pushd|Set-Location|sl|chdir)\s/i;
-// `.sc4sap` as a whole name: a sibling such as `.sc4sap-app-hanta` (the standalone app's workspace) is not the home
+// `.sc4sap` as a whole name: a sibling such as `.sc4sap-app-local` (the standalone app's workspace) is not the home
 const SC4SAP_HOME_REF = /\.sc4sap(?:\/|\b(?!-))|SC4SAP_HOME_DIR/i;
 /** True when `s` (lower-case) holds the resolved home path as a whole folder name, not as the start of a longer one (`<home>-app`). */
 const hasHomePath = (s, homeN) => {

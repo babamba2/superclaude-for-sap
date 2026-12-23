@@ -170,7 +170,7 @@ describe('uat-check: judge, result, page', () => {
   });
   it('lastCheck is kept on the set, survives normalize, and a step edited afterwards reads as stale', async () => {
     const merged = mergeJudge(await rows(), { steps: [] });
-    const checked = applyCheck(set(), merged, { at: '2026-11-18T09:30:00Z', system: 'HKT-DEV', models: { plan: 'claude-haiku-5-5', judge: 'claude-sonnet-5-5' } });
+    const checked = applyCheck(set(), merged, { at: '2026-11-18T09:30:00Z', system: 'DEVSYS01', models: { plan: 'claude-haiku-5-5', judge: 'claude-sonnet-5-5' } });
     expect(checked.lastCheck.counts).toEqual({ ok: 0, check: 1, mismatch: 1 });
     const again = normalize(JSON.parse(JSON.stringify(checked)));
     expect(again.lastCheck.steps).toHaveLength(2);
@@ -183,7 +183,7 @@ describe('uat-check: judge, result, page', () => {
   it('the page shows the check column and line only for a checked set', async () => {
     const plain = pageHtml(set(), 'ko');
     expect(plain).toContain('function cbadge');
-    const checked = applyCheck(set(), mergeJudge(await rows(), { steps: [] }), { system: 'HKT-DEV' });
+    const checked = applyCheck(set(), mergeJudge(await rows(), { steps: [] }), { system: 'DEVSYS01' });
     const html = pageHtml(checked, 'ko');
     expect(html).toMatch(/"lastCheck":\{/);
     expect(html).toContain('AI 시나리오 점검 {at}');
@@ -201,10 +201,10 @@ describe('uat-check: CLI check-save', () => {
       mkdirSync(join(dir, 'SD-UAT', '_check'), { recursive: true });
       writeFileSync(join(dir, 'SD-UAT', '_check', 'evidence.json'), JSON.stringify({ months: 3, dropped: [], rows: await rows() }));
       writeFileSync(join(dir, 'judge.json'), JSON.stringify({ steps: [{ scenario: 'SD01', step: 'STEP-001', reason: 'sales org 1000 is not in the system', proposals: [{ field: 'inputs', value: ['Sales org 1010'], evidence: ['vkorg:VKORG=1000'] }] }] }));
-      const out = JSON.parse(execFileSync('node', [B, 'check-save', '--dir', dir, '--id', 'SD-UAT', '--judge', join(dir, 'judge.json'), '--system', 'HKT-DEV', '--no-xlsx'], { encoding: 'utf8' }));
+      const out = JSON.parse(execFileSync('node', [B, 'check-save', '--dir', dir, '--id', 'SD-UAT', '--judge', join(dir, 'judge.json'), '--system', 'DEVSYS01', '--no-xlsx'], { encoding: 'utf8' }));
       expect(out).toMatchObject({ ok: true, counts: { ok: 0, check: 1, mismatch: 1 }, proposals: 1 });
       const saved = JSON.parse(readFileSync(join(dir, 'SD-UAT', 'SD-UAT-uat.json'), 'utf8'));
-      expect(saved.lastCheck.system).toBe('HKT-DEV');
+      expect(saved.lastCheck.system).toBe('DEVSYS01');
       expect(saved.lastCheck.steps[0].reason).toBe('sales org 1000 is not in the system');
       expect(JSON.parse(readFileSync(join(dir, '_patch', 'SD-UAT-check.json'), 'utf8'))[0]).toMatchObject({ op: 'set-step', field: 'inputs' });
       expect(readFileSync(join(dir, 'SD-UAT', 'SD-UAT-uat.html'), 'utf8')).toMatch(/"lastCheck":\{/);
