@@ -73,6 +73,11 @@
             "type": "command",
             "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/program-test/pt-gate.mjs",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/hooks/sap-read-check.mjs",
+            "timeout": 5
           }
         ]
       },

@@ -528,6 +528,7 @@ Registered in `hooks/hooks.json`:
 | PreToolUse (SAP tools) | `permission-approver.mjs` | Auto-approves SAP MCP calls so pipelines and their agents run without per-call prompts — except row-data reads (`GetTableContents`, `GetRemoteTableContents`, `GetSqlQuery`) and business actions (`PreviewBusinessAction`, `ExecuteBusinessAction`), which always keep their prompt One narrow exception: a `GetSqlQuery` that reads DD* repository metadata in the shape `stock-cbo` uses is auto-approved. |
 | PreToolUse (row reads, source writes) | `hooks/block-forbidden-tables.mjs` | 🔒 Data extraction blocklist (below) — also for test code and CDS views written through Create / Update, the channels that could read rows |
 | PreToolUse (row reads) | `program-test/pt-gate.mjs` | During a program-test run: denies a read without the run's `mask`, and production reads outside the run's own destination |
+| PreToolUse (row reads) | `hooks/sap-read-check.mjs` | Refuses table reads that fail before SAP is called and names the call to make instead |
 | PreToolUse (file tools) | `evidence/guard.mjs` | Agents cannot write the evidence files a script owns (receipts, masked rows, harness) |
 | PostToolUse (SAP tools) | `evidence/record.mjs` | Records MCP responses into the run's evidence ledger |
 | PostToolUseFailure | `post-tool-use-failure.mjs` | Records the failure and retry count for retry guidance |

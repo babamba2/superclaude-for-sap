@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [1.3.6] — 2026-12-23
+
+### Added
+
+- **Table reads that fail are stopped before SAP is called (`sap-read-check` hook):** the refusal names the call to make instead. Covered: `GetTableContents` with a condition; on BASIS < 7.50 a `GetSqlQuery` with JOIN, UNION, GROUP BY, aggregates, a sub-query, CLIENT SPECIFIED or a field list without commas; `GetRemoteTableContents` without `fields`, or of a table whose fields were not looked up in that system yet (refused once, then it goes on). Masked test-run reads and systems of unknown release are left alone. The rules are also in `common/data-extraction-policy.md`.
+
+### Fixed
+
+- **Message texts on BASIS < 7.50 (program-to-spec, program-to-manual):** T100 is read there too; the source text is used only when the read is refused.
+
 ## [1.3.5] — 2026-12-22
 
 ### Added

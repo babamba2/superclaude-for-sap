@@ -159,7 +159,7 @@ Next options:
 - `Read BehaviorDefinition`, `Read BehaviorImplementation`, `Read ServiceDefinition`, `Read ServiceBinding`
 - `GetLocalDefinitions`, `GetLocalMacros`, `GetLocalTestClass`, `GetLocalTypes`
 - `GetScreensList`, `GetGuiStatusList`, `GetGuiStatus`, `GetTextElement` (`language: "E"`)
-- `GetSqlQuery` — T100 message texts only, BASIS ≥ 7.50 (see Data_Extraction_Safety)
+- `GetSqlQuery` — T100 message texts only (see Data_Extraction_Safety)
 - `GetMetadataExtension`
 - `GetAbapAST`, `GetAbapSemanticAnalysis`
 - `GetWhereUsed`, `GetEnhancements`, `GetEnhancementSpot`
@@ -172,7 +172,7 @@ Next options:
 </Related_Skills>
 
 <Data_Extraction_Safety>
-Spec generation only reads **source code + DDIC metadata + where-used** — never `GetTableContents` / `GetSqlQuery`. No row data is extracted. **One exception:** `GetSqlQuery` on **T100** (message texts — repository text, not business data) with the explicit fields `ARBGB, MSGNR, TEXT`, filtered to `SPRSL = 'E'` and the message classes / numbers the source actually uses, so the spec can print `CODE (English text)` (`workflow-steps.md` § Message references). The normal approval prompt still applies. On BASIS < 7.50 `GetSqlQuery` is unavailable; fall back to the source text as that section describes — never `GetTableContents` on T100. The blocklist hook is respected if the user asks for sample data (refuse and document the request in the `Risk` sheet instead).
+Spec generation only reads **source code + DDIC metadata + where-used** — never `GetTableContents` / `GetSqlQuery`. No row data is extracted. **One exception:** `GetSqlQuery` on **T100** (message texts — repository text, not business data) with the explicit fields `ARBGB, MSGNR, TEXT`, filtered to `SPRSL = 'E'` and the message classes / numbers the source actually uses, so the spec can print `CODE (English text)` (`workflow-steps.md` § Message references). The normal approval prompt still applies. On BASIS < 7.50 the read needs the `ZMCP_ADT_DISPATCH` helper; when it is refused, fall back to the source text as that section describes — never `GetTableContents` on T100. The blocklist hook is respected if the user asks for sample data (refuse and document the request in the `Risk` sheet instead).
 </Data_Extraction_Safety>
 
 <Inputs_And_Screens_Rendering>
