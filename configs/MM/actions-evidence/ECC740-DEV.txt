@@ -19,7 +19,7 @@ C EKET: EBELN EBELP ETENR EINDT MENGE WEMNG present
 D skipped (ECC)
 
 # 2026-11-10 step 5 (YSC4SAP_TFIX_09, client 300, QUERY / PREVIEW TESTRUN only): 16/16 PASS
-MM.VENDOR.GET_STATUS T5-VEN1 PASS (vendor of PO 8000000007: no block), T5-VEN2 PASS (unknown vendor refused)
+MM.VENDOR.GET_STATUS T5-VEN1 PASS (vendor of PO <purchase order>: no block), T5-VEN2 PASS (unknown vendor refused)
 MM.PERIOD.GET T5-PER1 PASS (1100: current 10/2026, previous 09/2026)
 MM.STOCK.GET T5-STK1 PASS, T5-STK2 PASS (unknown parameter refused)
 MM.IV.LIST_BLOCKED T5-IVB1 PASS (5 rows, truncated)
