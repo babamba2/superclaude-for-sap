@@ -71,7 +71,7 @@ describe('interface test report', () => {
 
   it('writes one escaped HTML page with the verdicts and document numbers', () => {
     const m = spec([{ no: 'B001', g: 'g1', s: cell('EV_ORDER', 'CHAR', '10'), t: cell('ORDER_NO', 'VARCHAR2', '10') }]);
-    const html = reportHtml({ model: m, system: 'HKDERPD1-300', user: 'TESTER', at: '2026-11-18T10:00:00Z', fm: 'Z_IF_ORDER', lang: 'ko',
+    const html = reportHtml({ model: m, system: 'DEVSYS01-100', user: 'TESTER', at: '2026-11-18T10:00:00Z', fm: 'Z_IF_ORDER', lang: 'ko',
       cases: [{ name: 'normal <case>', input: { IV_ID: '<script>' }, result: result() }, { name: 'error', input: {}, result: result({ messages: [{ type: 'E', message: 'bad' }] }) }] });
     expect(html).toContain('<title>인터페이스 테스트 보고서 · IF-T</title>');
     expect(html).toContain('1 / 2 통과');
