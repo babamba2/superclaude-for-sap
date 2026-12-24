@@ -1,16 +1,16 @@
 *&---------------------------------------------------------------------*
-*& Report  YCREATE_ZMMT44021
+*& Report  YCREATE_ZMMT00010
 *&---------------------------------------------------------------------*
-*& Purpose : Programmatically create DDIC table ZMMT44021
+*& Purpose : Programmatically create DDIC table ZMMT00010
 *&           (Raw Material Input History) on ECC systems where
 *&           ADT DDIC REST API is not available.
 *& Method  : DDIF_TABL_PUT only (inactive version).
 *&           Activation and CTS assignment are done manually in SE11.
 *& Notes   : DDIF_* family is SAP-internal (unreleased). Use at own risk.
 *&---------------------------------------------------------------------*
-REPORT ycreate_zmmt44021.
+REPORT ycreate_zmmt00010.
 
-CONSTANTS: gc_tabname TYPE tabname VALUE 'ZMMT44021'.
+CONSTANTS: gc_tabname TYPE tabname VALUE 'ZMMT00010'.
 
 PARAMETERS: p_dryrun AS CHECKBOX DEFAULT 'X'.
 
@@ -70,7 +70,7 @@ add_field 'CPUTM'        ' ' 'CPUTM'.
 *---------------------------------------------------------------------*
 * Preview
 *---------------------------------------------------------------------*
-WRITE: / '--- YCREATE_ZMMT44021 ---',
+WRITE: / '--- YCREATE_ZMMT00010 ---',
        / 'Table       :', gc_tabname,
        / 'Dry-run     :', p_dryrun,
        / 'Field count :', lines( lt_dd03p ).

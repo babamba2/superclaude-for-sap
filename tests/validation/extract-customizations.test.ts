@@ -72,11 +72,11 @@ describe('customization extraction — CMOD, BAdI, form exits', () => {
   it('tells a pristine user-exit include from a customized one', () => {
     const pristine = 'FORM userexit_number_range USING us_range_intern.\n* Example\n*  US_RANGE_INTERN = TVFK-NUMKI.\nENDFORM.\n*eject';
     expect(analyzeFormExitSource(pristine).customized).toBe(false);
-    const custom = 'FORM userexit_number_range USING us_range_intern.\n  INCLUDE zsdu50110.\nENDFORM.\nFORM check_limit_and_adjust.\n  DATA x.\nENDFORM.';
+    const custom = 'FORM userexit_number_range USING us_range_intern.\n  INCLUDE zsdu00010.\nENDFORM.\nFORM check_range.\n  DATA x.\nENDFORM.';
     expect(analyzeFormExitSource(custom)).toMatchObject({
       customized: true,
-      customerForms: ['CHECK_LIMIT_AND_ADJUST'],
-      zIncludes: ['ZSDU50110'],
+      customerForms: ['CHECK_RANGE'],
+      zIncludes: ['ZSDU00010'],
     });
   });
 
