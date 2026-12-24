@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [1.3.7] — 2026-12-24
+
 ### Changed
 
 - MCP pin → abap-mcp-adt-powerup `c2cfa00` (was `32fdca9`, 4.19.0). `SAP_SYSTEM_TYPE` now defaults to `onprem` in the MCP server too; sc4sap profiles already store it.
