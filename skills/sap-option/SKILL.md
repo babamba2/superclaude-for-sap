@@ -148,7 +148,7 @@ See [remote-destinations.md](remote-destinations.md). SM59 destinations saved by
 - `SAP_CLIENT`: exactly 3 digits.
 - `SAP_AUTH_TYPE`: one of `basic` | `xsuaa`.
 - `SAP_LANGUAGE`: 2-letter uppercase.
-- `SAP_SYSTEM_TYPE`: one of `onprem` | `cloud`. Any other value makes the MCP server hide the on-prem-only tools. Map a legacy `s4hana` or `ecc` to `onprem` and say so.
+- `SAP_SYSTEM_TYPE`: one of `onprem` | `cloud`. `cloud` makes the MCP server hide the on-prem-only tools; it reads an unknown value as `onprem`. Map a legacy `s4hana` or `ecc` to `onprem` and say so.
 - `SAP_VERSION`: one of `S4` | `ECC`.
 - `ABAP_RELEASE`: 3-digit numeric (e.g. `750`, `756`).
 - `SAP_INDUSTRY`: must be one of the 15 canonical keys listed in `<Managed_Keys>`. Reject unknown values; offer the selection menu from `<Industry_Selection>`. Lowercase, hyphen-separated (e.g., `food-beverage`, not `Food_Beverage`).
