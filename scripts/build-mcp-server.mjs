@@ -43,8 +43,11 @@ const LAUNCHER = resolve(VENDOR_DIR, 'dist', 'server', 'launcher.js');
 // a column is masked (masking.reasons).
 // Then 4.19.0: GetRemoteJobLog, CreateProgramVariant, the MCP_HR_DATA switch, and
 // ActivateObjects by name for DDIC objects on ECC.
+// Then, still versioned 4.19.0: the ADT session is kept while a lock is held,
+// UpdateTable / UpdateStructure check the new DDL before saving, CreateFunctionGroup
+// no longer reports a missing group as created, SAP_SYSTEM_TYPE defaults to onprem.
 // On origin main.
-const DEFAULT_PINNED_SHA = '32fdca9d3130252103ab5c5b96b79039473e5a32';
+const DEFAULT_PINNED_SHA = 'c2cfa002cb39bf677ee30e38268f24aaaf6b1e8d';
 // Env override for maintainers / CI testing an unreleased vendor commit. Must
 // be a 40-hex SHA; anything else is rejected so the override cannot be an
 // accidental branch name like "main".

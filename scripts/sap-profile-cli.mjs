@@ -159,8 +159,8 @@ function normalizeConnection(v) {
 }
 
 // SAP_SYSTEM_TYPE is the MCP server's deployment axis: `onprem` | `cloud` (`legacy` kept for old
-// profiles). The server reads any other value as `cloud` and hides the on-prem-only tools, so the
-// older `s4hana` / `ecc` values, an empty value and typos become `onprem`. ECC vs S/4HANA is
+// profiles). The older `s4hana` / `ecc` values, an empty value and typos become `onprem`: MCP servers
+// before pin c2cfa00 read them as `cloud` and hide the on-prem-only tools. ECC vs S/4HANA is
 // SAP_VERSION / ABAP_RELEASE, not this key.
 function normalizeSystemType(v) {
   const s = String(v || '').trim().toLowerCase();

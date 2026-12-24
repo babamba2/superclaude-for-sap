@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Changed
+
+- MCP pin → abap-mcp-adt-powerup `c2cfa00` (was `32fdca9`, 4.19.0). `SAP_SYSTEM_TYPE` now defaults to `onprem` in the MCP server too; sc4sap profiles already store it.
+
+### Fixed
+
+- **Updates that failed with "is not locked (invalid lock handle)":** the MCP server keeps the ADT session from lock to unlock.
+- **`UpdateTable` / `UpdateStructure`:** the new DDL is checked before it is saved, so the real error is shown instead of `SBD_MESSAGES/007`. A cancelled activation is an error now, not `activated: true`.
+- **`CreateFunctionGroup`:** a group that was not created is no longer reported as created.
+
 ## [1.3.6] — 2026-12-23
 
 ### Added
