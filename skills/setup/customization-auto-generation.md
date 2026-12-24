@@ -89,8 +89,8 @@ Legacy fallback (no `active-profile.txt`) writes under `.sc4sap/customizations/`
       "include": "RV60AFZZ",
       "catalogRoutines": "USEREXIT_NUMBER_RANGE, USEREXIT_PRICING_PREPARE_TKOMP, …",
       "routines": [{ "form": "USEREXIT_NUMBER_RANGE", "lines": 12 }],
-      "customerForms": ["CHECK_LIMIT_AND_ADJUST"],
-      "zIncludes": ["ZSDU50110", "ZSDU52020"],
+      "customerForms": ["CHECK_RANGE"],
+      "zIncludes": ["ZSDU00010", "ZSDU00020"],
       "codeLines": 240
     }
   ],

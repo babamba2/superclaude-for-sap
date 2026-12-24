@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [1.3.8] — 2026-12-24
+
+### Changed
+
+- Object names and request numbers in samples, comments and test fixtures are neutral placeholders. No change in behaviour.
+
 ## [1.3.7] — 2026-12-24
 
 ### Changed

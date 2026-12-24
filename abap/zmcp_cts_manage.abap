@@ -21,8 +21,8 @@ FUNCTION zmcp_cts_manage
 *               owner is always the connected user (a task for the owner is created
 *               too); no target, "-" or "LOCAL" = a local request (target LOCAL;
 *               an empty target would take the default consolidation target)
-*   ADD_OBJECT  {"request":"HKDK...","objects":[{"pgmid":"R3TR","object":"PROG","obj_name":"ZFOO"}]}
-*   CHANGE      {"request":"HKDK...","description":"...","target":"SID","owner":"USER"}
+*   ADD_OBJECT  {"request":"DEVK...","objects":[{"pgmid":"R3TR","object":"PROG","obj_name":"ZFOO"}]}
+*   CHANGE      {"request":"DEVK...","description":"...","target":"SID","owner":"USER"}
 *               a field left out stays as it is; target "-" or "LOCAL" clears it;
 *               owner is changed last (the request is then no longer the caller's)
 *

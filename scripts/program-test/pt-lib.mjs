@@ -572,7 +572,7 @@ export function buildMutant(harnessSource, name, mutation, sources, mainName) {
   }
   const inc = sources[up(mutation.include)];
   if (!inc) throw new Error(`include ${mutation.include} source not captured`);
-  // an end-of-line comment after the period is allowed (ZSDM21310: `INCLUDE zsdm21310_f01.  " FORM-Routines`)
+  // an end-of-line comment after the period is allowed (e.g. `INCLUDE zsdm00010_f01.  " FORM-Routines`)
   const re = new RegExp(`^\\s*INCLUDE\\s+${up(mutation.include).replace('/', '\\/')}\\s*\\.\\s*(?:".*)?$`, 'im');
   if (!re.test(H)) throw new Error(`INCLUDE ${mutation.include} not found in the harness main body`);
   const body = mutateText(inc).replace(/^\s*(REPORT|PROGRAM|FUNCTION-POOL)\b[^.]*\./im, '');
