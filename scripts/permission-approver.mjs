@@ -23,6 +23,7 @@
  *       · GetRemoteTableContents (rows of another system over SM59)
  *       · GetRemoteJobLog (job log text of another system over SM59)
  *       · GetSqlQuery
+ *       · any read of another system over SM59, GetTcodeUsage included (lib/other-system.mjs)
  *     One narrow exception: a GetSqlQuery that is a DD* repository metadata read
  *     in the shape stock-cbo Step G3a uses (lib/dd-metadata-query.mjs) is allowed.
  *   - The business-action tools that change business data are never auto-approved
@@ -36,6 +37,7 @@
 
 import { readStdin } from './lib/stdin.mjs';
 import { isDdMetadataQuery } from './lib/dd-metadata-query.mjs';
+import { readsOtherSystem } from './lib/other-system.mjs';
 
 function extractToolInput(input) {
   try {
@@ -123,7 +125,7 @@ async function main() {
       passthrough();
       return;
     }
-    if (GATED_TOOLS.includes(handler)) {
+    if (GATED_TOOLS.includes(handler) || readsOtherSystem(handler, extractToolInput(input))) {
       // Never auto-approve row-data extraction — leave to normal prompt + safeguard.
       passthrough();
       return;

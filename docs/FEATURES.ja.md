@@ -525,7 +525,7 @@ ECC 7.40（BASIS 7.40、SAP_SYSTEM_TYPE=onprem、SAP_VERSION=ECC、ABAP_RELEASE=
 |---|---|---|
 | SessionStart | `session-start.mjs`、`project-memory-session.mjs`、`legacy-migration-banner.mjs` | プラグインのルールとスキルルーターのダイジェスト、`.sc4sap/project-memory.json` からのプロジェクト環境、従来の単一プロファイル `sap.env` 向けのバナー |
 | Setup（`init`、`maintenance`） | `setup-init.mjs`、`setup-maintenance.mjs` | `claude --init-only` / `-p --init` の実行時に `.sc4sap` の構成を作成し、`claude -p --maintenance` の実行時に古い状態を削除し設定を確認します |
-| PreToolUse（SAP ツール） | `permission-approver.mjs` | SAP の MCP 呼び出しを自動承認し、パイプラインとそのエージェントが呼び出しごとの確認なしで動けるようにします — ただし、行データの読み取り（`GetTableContents`、`GetRemoteTableContents`、`GetSqlQuery`）と業務アクション（`PreviewBusinessAction`、`ExecuteBusinessAction`）は除き、これらは常に確認が出ます 唯一の例外として、`stock-cbo` と同じ形で DD* リポジトリメタデータを読む `GetSqlQuery` は自動承認されます。 |
+| PreToolUse（SAP ツール） | `permission-approver.mjs` | SAP の MCP 呼び出しを自動承認し、パイプラインとそのエージェントが呼び出しごとの確認なしで動けるようにします — ただし、行データの読み取り（`GetTableContents`、`GetRemoteTableContents`、`GetSqlQuery`、他システムの `GetTcodeUsage`）と業務アクション（`PreviewBusinessAction`、`ExecuteBusinessAction`）は除き、これらは常に確認が出ます 唯一の例外として、`stock-cbo` と同じ形で DD* リポジトリメタデータを読む `GetSqlQuery` は自動承認されます。 |
 | PreToolUse（行の読み取り、ソースの書き込み） | `hooks/block-forbidden-tables.mjs` | 🔒 データ抽出ブロックリスト（下記）— 行を読める経路である、Create / Update 経由で書かれるテストコードや CDS ビューにも適用されます |
 | PreToolUse（行の読み取り） | `program-test/pt-gate.mjs` | program-test の実行中：実行の `mask` のない読み取りと、実行自身の接続先以外への本番の読み取りを拒否します |
 | PreToolUse（行の読み取り） | `hooks/sap-read-check.mjs` | 失敗するテーブル読み取りを SAP に送る前に拒否し、代わりの呼び出しを示します |

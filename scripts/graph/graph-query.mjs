@@ -361,7 +361,13 @@ export function usage(G, input) {
   if (G.graph.unresolved?.length) caveats.push(`${G.graph.unresolved.length} dynamic call(s) unresolved — their targets may be used without an edge`);
   caveats.push('callers outside the package (other packages, RFC, workflow, BAdI) are invisible: no-evidence ≠ unused');
   for (const [k, s] of [['TCode', u.tcodes], ['job', u.jobs]])
-    if (s?.source) caveats.push(`${k} usage measured on ${s.source.system} (user-submitted ${s.source.file || 'list'}, ${s.source.importedAt}), not on ${G.graph.system || 'this system'} — names absent from the file count as not used`);
+    if (s?.source) {
+      const on = `${k} usage measured on ${s.source.system || 'another system'}`, notOn = `not on ${G.graph.system || 'this system'}`;
+      const date = s.source.importedAt ? `, ${s.source.importedAt}` : '';
+      caveats.push(s.source.kind === 'rfc'
+        ? `${on} (read there over RFC${s.source.destination ? ` destination ${s.source.destination}` : ''}${date}), ${notOn}`
+        : `${on} (user-submitted ${s.source.file || 'list'}${date}), ${notOn} — names absent from the file count as not used`);
+    }
   const src = (s) => (s?.source ? { source: s.source } : {});
   const window = {
     tcodes: u.tcodes ? { months: u.tcodes.months, coverage: u.tcodes.coverage, ...src(u.tcodes) } : null,

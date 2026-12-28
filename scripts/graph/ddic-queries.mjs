@@ -96,7 +96,8 @@ export function membersByType(walk, graph = null) {
     if (!by.has(type)) by.set(type, new Set());
     by.get(type).add(name);
   };
-  for (const o of walk?.objects || []) add(o.type, o.name);
+  // includes of a list made elsewhere may be typed INCL: they are PROG/I
+  for (const o of walk?.objects || []) add(/^INCL(?:\/|$)/i.test(String(o.type || '')) ? 'PROG' : o.type, o.name);
   for (const n of graph?.nodes || []) if (isCustomName(n.name)) add(n.type, n.name);
   return new Map([...by].map(([t, s]) => [t, [...s].sort()]));
 }

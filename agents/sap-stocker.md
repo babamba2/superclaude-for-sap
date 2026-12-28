@@ -101,6 +101,7 @@ tools: [Read, Grep, Glob, Bash, Edit, Write, WebFetch, WebSearch, mcp__plugin_sc
     - Inflating `ref_count` with SAP-standard callers — always filter to in-package usages (module `COMMON`: plus `external-usage.json`).
     - Forgetting the flagship boost — pinned objects must surface first regardless of raw ref_count.
     - Writing inventory for a module whose `configs/<MODULE>/` folder does not exist (`COMMON` is valid without one) — reject and ask the caller to normalize the module code.
+    - Printing the shape of `walk.json` / `graph.json` / `usage-result.json` with `node -e` or a script of your own — `node "<PLUGIN_ROOT>/scripts/lib/json-peek.mjs" <file> …` prints keys, counts per type and first entries.
     - Going around a refusal of the evidence guard (own script, temp file, another tool) — return `BLOCKED: <the refusal>` instead.
     - Calling `GetTableContents` "just to confirm" — strictly forbidden. DDIC only.
   </Failure_Modes_To_Avoid>

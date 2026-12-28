@@ -17,6 +17,17 @@ function runHook(tool_name: string, tool_input: Record<string, unknown>) {
   return JSON.parse(r.stdout.trim().split('\n').pop() || '{}');
 }
 
+describe('permission-approver: reads of another system are asked', () => {
+  it('approves GetTcodeUsage on the connected system only', () => {
+    const decision = (i: Record<string, unknown>, tool = 'GetTcodeUsage') => runHook(`mcp__plugin_sc4sap_sap__${tool}`, i).hookSpecificOutput?.permissionDecision;
+    expect(decision({ tcodes: ['A'], destination: 'LOCAL' })).toBe('allow');
+    expect(decision({ tcodes: ['A'], destination: '' })).toBe('allow');
+    expect(decision({ tcodes: ['A'], destination: 'DEST1' })).toBeUndefined();
+    expect(decision({ tcodes: ['A'] })).toBeUndefined();
+    expect(decision({ programs: ['A'] }, 'GetJobUsage')).toBe('allow');
+  });
+});
+
 describe('permission-approver DD* metadata exception', () => {
   it('accepts every statement ddic-queries prints', () => {
     const walk = {

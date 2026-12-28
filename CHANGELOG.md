@@ -3,6 +3,24 @@
 All notable changes to **SuperClaude for SAP (sc4sap)** will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Step G in one call:** `scripts/graph/graph-step.mjs` runs the source, include, TCode, DDIC, build and customer-append steps of a package, three readers at a time, with `--resume`. The skill no longer needs loops or shell functions, which the evidence guard refuses; the commands of the customer-append step were missing.
+- **`scripts/lib/json-peek.mjs`:** keys, counts per type and first entries of a large inventory file, for `.sc4sap/…/cbo` files only.
+- **Usage in parts by script:** `graph-step.mjs --step usage-local | jobs-local | usage-names`, `import-usage.mjs --rfc | --measured`. A missing part is an error, its members never look unused.
+
+### Changed
+
+- **Reads of another system are asked:** calls that name an SM59 destination, and `GetTcodeUsage` without one (it may go to the destination of the profile), are no longer auto-approved by the permission hook and are refused by `sap-batch.mjs`. `"destination": "LOCAL"` keeps `GetTcodeUsage` on the connected system.
+
+### Fixed
+
+- **Include members typed `INCL`:** a member list with `INCL` instead of `PROG/I` lost its user-exit includes (not fetched, not in the graph, no short texts).
+- **Usage caveat:** usage read over RFC was called "user-submitted list".
+- **Usage import:** a TCode with a character such as `-` in its name always counted as not used.
+
 ## [1.3.11] — 2026-12-28
 
 ### Added
