@@ -10,6 +10,7 @@ Turns ABAP source already saved on disk into `graph.json`: objects as nodes, typ
 | `ddic-queries.mjs` | Step G3a plan: the single-table `GetSqlQuery` statements on DD01L / DD03L / DD04L / DD05S / DD08L / DD26S / DD30L / DD31S / DD35L / DD40L for a package's members (`--dir`, chunked `IN` lists — ECC 50 / S4 200 names via `--sap-version`, row_number 5000 = ECC `TABLE_READ` cap; `--out` writes the plan + checker slices) |
 | `collect-ddic-reads.mjs` | Step G3a collector: matches the `sap-checker` `dd-read` result files (MCP output `sql/`) to the plan by exact SQL text → `ddic-reads.json` |
 | `build-package-graph.mjs` | one call for the stocker flow's Step G: member PROG / FUGR folders from the MCP output dir + tcodes / DDIC / usage files in the inventory dir → `graph.json`, `usage-result.json`, `usage.md` |
+| `build-walk.mjs` | the member list `walk.json` of a package from SAP's own listing (`fetch-plan.mjs --package` + `sap-batch.mjs`), one rule set for every package; `--tcodes` merges the TCode reads into `tcodes.json` |
 | `cbo-run.mjs` | runs of `/sc4sap:stock-cbo` over several packages: read plans for the package list, module per package, fresh inventories, run state (`cbo/_run/`), overview `cbo/index.md` |
 | `graph-query.mjs` | callers / reach / impact / flow / components / stats / usage over a graph.json |
 | `extract-fields.mjs` | field-level CRUD → `fields.json` (below); `query <fields.json> <T-F \| S-F \| T> [--md]` |
@@ -105,7 +106,7 @@ node scripts/graph/graph-query.mjs graph.json usage usage.json --md
 
 ## How P2 / P3 consume it
 
-- **P2 — stocker.** Walk stays as is (`walk.json`). Fetch: Haiku checkers save every source member with `GetProgFullCode output:"file"` and return paths only. Extract: this script writes `graph.json` next to `inventory.json` (profile-resolved `cbo/<MODULE>/<PACKAGE>/`). Enrich: TCodes → `--tcodes`, DDIC type fixes for `guess` nodes, S/4 only: `GetWhereUsed` for incoming external edges. Finalize: `ref_count` = `stats.degree[].in` (per kind), flagship boost = `reach` from key programs, role hints from read/write patterns (log table = written only, config = read only). Incremental: re-extract only owners whose `srcHash` changed.
+- **P2 — stocker.** Walk = `build-walk.mjs` (`walk.json`, no model). Fetch: Haiku checkers save every source member with `GetProgFullCode output:"file"` and return paths only. Extract: this script writes `graph.json` next to `inventory.json` (profile-resolved `cbo/<MODULE>/<PACKAGE>/`). Enrich: TCodes → `--tcodes`, DDIC type fixes for `guess` nodes, S/4 only: `GetWhereUsed` for incoming external edges. Finalize: `ref_count` = `stats.degree[].in` (per kind), flagship boost = `reach` from key programs, role hints from read/write patterns (log table = written only, config = read only). Incremental: re-extract only owners whose `srcHash` changed.
 - **P3 — process mapping (now `module-to-process`).** Entry points = `launches`; process candidates = `components`; step order = `flow` per shared written table (writer → reader = document hand-off, e.g. order → delivery → billing); the analyst receives the component sub-graph plus evidence lines and only names and narrates the process.
 - **Later (P4)** — analyze-code §14 = `impact`; create-program reuse = `callers <table> --kinds writes`; compare-programs = reads / writes / calls set differences.
 

@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [1.3.10] — 2026-12-28
+
+### Changed
+
+- **stock-cbo package list by script:** SAP's own listing goes to a file and `build-walk.mjs` makes `walk.json` from it, with one rule set for every package (all object types, includes as `PROG/I`, subpackages named and left out unless asked). No agent collects or retypes the list. TCode mapping (`tcodes.json`) is built the same way. A `walk.json` of an earlier version is rebuilt, not reused.
+- **Evidence guard, result folders:** plain commands on a project's own `.sc4sap/work`, `program` and `cbo` folders (read, search, copy without `-r`, plugin scripts) are no longer taken for reads of the sc4sap home. Profiles, keys and evidence files stay refused.
+- **A refusal is not worked around:** every refusal of the guard and the session rules say to use the named way or to stop and tell the user.
+
+### Fixed
+
+- **Evidence guard, failing check:** a command with a character class such as `[\x{AC00}-\x{D7AF}]` made the check crash, which let the call pass. The pattern is handled, and a check that fails now refuses the call.
+- **Evidence guard, quoted SQL:** an escaped quote (`'\''`) in a `--args` text with `LIKE 'Z%…%'` was read as the root folder and refused.
+- Every command written in the skill, agent and rule documents is now tested against the guard.
+
 ## [1.3.9] — 2026-12-28
 
 ### Added

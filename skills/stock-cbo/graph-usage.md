@@ -31,7 +31,15 @@ node "<PLUGIN_ROOT>/scripts/lib/sap-batch.mjs" --plan "<DIR>/fetch-incl.json"
 
 ## G2 — TCodes (main thread)
 
-TRAN members → one `GetTransaction` call with `transaction_names: [...]` (batches of 100). Save the JSON result unchanged as `<DIR>/tcodes.json`. It maps report / dialog TCodes to their program and parameter TCodes (SM30) to their view. A failed call → write `[]` and add `TCode mapping unavailable: <message>` to the finalize prompt.
+TRAN members → the plan holds one `GetTransaction` call per 100 (`calls` = 0 → skip only the second command):
+
+```bash
+node "<PLUGIN_ROOT>/scripts/graph/fetch-plan.mjs" --tcodes "<DIR>/walk.json" --out "<DIR>/fetch-tcodes.json"
+node "<PLUGIN_ROOT>/scripts/lib/sap-batch.mjs" --plan "<DIR>/fetch-tcodes.json" --out "<DIR>/listing"
+node "<PLUGIN_ROOT>/scripts/graph/build-walk.mjs" --dir "<DIR>" --tcodes
+```
+
+The last one writes `<DIR>/tcodes.json`. It maps report / dialog TCodes to their program and parameter TCodes (SM30) to their view. A call with an `ERROR` line → its TCodes stay unmapped (the file is still written); add `TCode mapping unavailable: <message>` to the finalize prompt.
 
 ## G3 — DDIC relations
 
@@ -155,4 +163,4 @@ Spec: [`../../agents/sap-stocker.md`](../../agents/sap-stocker.md) § Dispatch_M
 - `inventory.json → objects[].usage` = `direct` / `indirect` / `unused` / `no-evidence` from `usage-result.json`. `inventory.json → usage` = `{ window, counts, caveats }`.
 - `index.md` gets a **Usage** section: counts, the window caveats verbatim, and direct + unused lists. `no-evidence` is never called unused.
 
-Resume: `tcodes.json` / `ddic-reads.json` + `ddic-facts.md` / `usage.json` in `<DIR>` that are ≤ 7 days old are reused (skip G2 / G3 / G4). G5 always reruns — it takes seconds.
+Resume: `tcodes.json` / `ddic-reads.json` + `ddic-facts.md` / `usage.json` in `<DIR>` that are ≤ 7 days old **and newer than `walk.json`** are reused (skip G2 / G3 / G4). G5 always reruns — it takes seconds.

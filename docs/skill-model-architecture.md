@@ -83,7 +83,7 @@ Steps 11/11b (SPRO / customization extraction) are intentionally LLM-free: `scri
 ### Analysis cluster (session-model main)
 
 #### `stock-cbo` — session-model main, 2 + N dispatches
-- Steps 3–7 — `sap-stocker` (Sonnet) `MODE: walk` → `sap-checker` × N (Haiku, packages ≥ 30 objects) collect in-package callers + DDIC signals per batch → `sap-stocker` `MODE: finalize` scores, infers business purpose, checks cross-module gaps, persists (`skills/stock-cbo/stocker-fanout.md`)
+- Steps 3–7 — scripted walk (main thread, no model) → `sap-checker` × N (Haiku, packages ≥ 30 objects) collect in-package callers + DDIC signals per batch → `sap-stocker` `MODE: finalize` scores, infers business purpose, checks cross-module gaps, persists (`skills/stock-cbo/stocker-fanout.md`)
 - Step 8 (conditional, `Logic-heavy: true`) — main thread renders the briefing from `inventory.json` (no agent dispatch)
 
 #### `analyze-code` — session-model main, 3 + N dispatches

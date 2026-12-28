@@ -64,11 +64,11 @@ On yes → `<RUN> start`. Never `start` without it.
 Repeat until `finished: true`:
 
 1. `<RUN> next` → `package`, `arg`, `module`, `folder`, `keyPrograms`, `position`. Print `▶ package <position> · <MODULE>/<PACKAGE>`. The profile must stay the same for the whole run.
-2. Steps A, B, C, G, D of [`stocker-fanout.md`](stocker-fanout.md) with that package, module, flagship list and `folder` (the `Inventory folder:` line) — walk reuse included, so a package a stopped run left open goes on from its files. No hand-off, briefing, HTML question or other question here.
+2. Steps A, B, C, G, D of [`stocker-fanout.md`](stocker-fanout.md) with that package, module, flagship list and `folder` (= `<DIR>`; `arg` = the package name in the commands of Step A) — walk reuse included, so a package a stopped run left open goes on from its files. No hand-off, briefing, HTML question or other question here.
 3. `<RUN> mark --package <arg> --status …` (`arg` from `next`):
    - `done` after the success block — refused when `inventory.json` and `index.md` were not written in this run; then finalize once more or mark it `failed`
    - `empty` when the walk returned `objects=0` (skip the other steps)
-   - `failed --reason "<BLOCKED reason>"` after the one Opus re-dispatch also failed — then **go on with the next package**
+   - `failed --reason "<BLOCKED reason>"` after the one Opus re-dispatch also failed, or the error line of the walk scripts — then **go on with the next package**
 
    One line to the user: package · objects · pinned · frequently used, or the reason.
 

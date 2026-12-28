@@ -18,7 +18,7 @@ Before the first dispatch: invoke `/sc4sap:trust-session` with `parent_skill=sc4
 
 Eco map-only collection:
 
-1. **Walk** — `sap-stocker`, `MODE: walk` as in [`../stock-cbo/stocker-fanout.md`](../stock-cbo/stocker-fanout.md) § Step A, dispatched with `model: "haiku"`, `effort: "low"`. A `walk.json` of the same package ≤ 7 days old → reuse it, no dispatch. `BLOCKED` → re-dispatch once on Sonnet (cost-mode § lever A escalation).
+1. **Walk** — the three script calls of [`../stock-cbo/stocker-fanout.md`](../stock-cbo/stocker-fanout.md) § Step A on the main thread (no agent), walk reuse as defined there.
 2. **Step G** — [`../stock-cbo/graph-usage.md`](../stock-cbo/graph-usage.md) G1 → G1b → G2 → G3a (G3b for its gaps) → G4 → G5 → G6 (customer appends of standard tables, for the Fields tab) for `<DIR>` = the walk's folder, unchanged. G1, G1b and G3a run as main-thread batch reads (no checker; graph-usage.md banner note — checkers only as the fallback, then G3a keeps the planned 60 statements per checker and G1 takes 20 objects per checker). Sources already in the MCP output folder (`<AB>/mcp-output/src/<name>.prog|.fugr/`) are not fetched again: G1 plan with `--skip-present "<AB>/mcp-output/src"`. G1 scope = `PROG/P` and `FUGR` only (walk `PROG/I` entries are includes, read through their owner; G1b fetches the ones no owner holds).
 3. Print `↳ collected <nodes> nodes · <edges> edges · sources <parsed>/<programs> · DDIC reads <ok>/<n>` and continue with SKILL.md Step 2.
 

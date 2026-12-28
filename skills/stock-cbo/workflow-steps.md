@@ -1,6 +1,6 @@
 # Stock CBO — Workflow Steps
 
-Referenced by `SKILL.md`; the steps for **one** package. Several packages → [`multi-package.md`](multi-package.md), which runs Step 3–7 per package and replaces the intake and the hand-off. The orchestration is **3 main-thread Socratic steps** (Step 1 / 1.5 / 2) followed by **one delegated dispatch to `sap-stocker`** (Step 3–7) and a **main-thread hand-off summary** (Step 8).
+Referenced by `SKILL.md`; the steps for **one** package. Several packages → [`multi-package.md`](multi-package.md), which runs Step 3–7 per package and replaces the intake and the hand-off. The orchestration is **3 main-thread Socratic steps** (Step 1 / 1.5 / 2) followed by the **scripted walk, the scouts and one delegated `sap-stocker` finalize** (Step 3–7) and a **main-thread hand-off summary** (Step 8).
 
 ## Main-thread Socratic intake
 
@@ -26,16 +26,16 @@ Referenced by `SKILL.md`; the steps for **one** package. Several packages → [`
 
 ## Delegated stocking (walk → Haiku scout fan-out → finalize)
 
-**Step 3–7 — Stocker walk, checker scouts, stocker finalize** — full dispatch spec in [`stocker-fanout.md`](stocker-fanout.md):
+**Step 3–7 — Scripted walk, checker scouts, stocker finalize** — full dispatch spec in [`stocker-fanout.md`](stocker-fanout.md):
 
-1. `sap-stocker` `MODE: walk` → `walk.json` + `WALKED objects=<n> batches=<b>`.
+1. Walk (main thread, scripts only) → `walk.json` + `WALKED objects=<n> batches=<b>`.
 2. `objects ≥ 30` → `sap-checker` × `b` (`MODE: scout`, one batch each, ONE message) → main writes `scout-facts.md`. Smaller packages skip this step.
 3. Step G (main + Haiku `sap-checker` source fetch) → `graph.json` + on ECC `usage-result.json` — spec [`graph-usage.md`](graph-usage.md).
 4. `sap-stocker` `MODE: finalize` → steps 3–8 from the facts file and the graph → the standard success block.
 
-Across the walk and finalize dispatches the stocker executes the full inventory pass — consult `agents/sap-stocker.md` § Investigation_Protocol and § Success_Criteria for the authoritative spec. Summary of what happens inside:
+The walk scripts and the stocker's finalize dispatch together make the full inventory pass — consult `agents/sap-stocker.md` § Investigation_Protocol and § Success_Criteria for the authoritative spec. Summary of what happens inside:
 
-- **Walk** (`GetPackageContents` + `GetPackageTree`): TABL / STRU / TTYP / DTEL / DOMA / VIEW / CLAS / INTF / FUGR / PROG (+ DDLS / BDEF / SRVB on S/4).
+- **Walk** (`GetPackageContents` through `sap-batch.mjs`, then `build-walk.mjs`): every object of the package, all types.
 - **Reference graph** (`GetWhereUsed` per object, filtered to in-package callers): `ref_count`, `used_by_key_programs`, `key_boost`, `score`.
 - **Frequently-used tier**: package-size thresholds (small <30 ≥2 · medium 30–150 ≥3 · large >150 ≥5); flagship-referenced → always pinned.
 - **Business purpose inference** (DDIC signals): role classification — `header / line / log / mapping / classification / config / util / service / event / dto` — plus 1–2 sentence purpose.

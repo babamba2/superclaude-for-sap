@@ -13,13 +13,14 @@
  *
  * Limit: a determined agent could still write a script elsewhere and run it.
  * The guard stops the easy paths; the user's check in the TCode stays the final gate.
- * Fails open on parse errors.
+ * A check that fails itself (unreadable input, an error in here) denies the call: it was not checked.
  */
 
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readStdin } from '../lib/stdin.mjs';
+import { neutralWorkPaths } from './work-commands.mjs';
 
 // The one pt.mjs allowed to write program-test run files: this plugin's own copy, resolved from
 // this file's location — a copy written elsewhere does not pass.
@@ -76,6 +77,7 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 //     whose cwd is inside the home climbing out of it;
 //   - interpreter one-liners (node -e, python -c, powershell -c, bash -c, …) and encoded
 //     PowerShell that reference the sc4sap home or the user's home folder.
+// Not the home: a project's result folders in a command that only reads, copies or runs a plugin script (work-commands.mjs).
 // Allowed despite the above: only the two whole commands of allowListedCommand (below). The * of role-matrix's
 // role-name patterns does not count as a wildcard (withoutRoleWildcards).
 const MASK_KEY = /mask\.key/i;
@@ -239,7 +241,12 @@ const segRe = (seg) => {
       i = end;
     } else re += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
-  return new RegExp(`^${re}$`, 'i');
+  try {
+    return new RegExp(`^${re}$`, 'i');
+  } catch {
+    // not a valid class, e.g. grep -P '[\x{AC00}-\x{D7AF}]': each [...] counts as any text (the wider match)
+    return new RegExp(`^${seg.replace(/\[.*\]/g, '*').split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'i');
+  }
 };
 const segMatch = (t, c) => (c === ANY ? t.length > 0 : t === '**' || segRe(t).test(c));
 /** True when the glob segments `ts` can name exactly the path `cs` (`**` = any run of folders). */
@@ -297,6 +304,8 @@ export function shortNameHit(text) {
 const TREE_TOOL = /(?:^|[\s;&|(])(?:find|fd|rsync|7z|7za|7zr|zip|tar|robocopy|rg|ag|du|Compress-Archive)(?:\.exe)?(?=\s|$)|\b(?:EnumerateFiles|EnumerateFileSystemEntries|EnumerateDirectories|GetFiles|GetFileSystemEntries|GetDirectories)\b|Directory\]::|DirectoryInfo/i;
 const FLAG_TREE_TOOL = /(?:^|[\s;&|(])(?:cp|scp|Copy-Item|cpi|copy|xcopy|grep|egrep|fgrep|Get-ChildItem|gci|dir)(?:\.exe)?(?=\s|$)/i;
 const RECURSE_FLAG = /(?:^|\s)-[a-zA-Z]*[rRa][a-zA-Z]*(?=\s|$)|\s-Recurse\b|\s-Depth\b|\s-Include\b|\s\/[sSeE](?=\s|$)|\s--(?:recursive|archive|dereference-recursive|all)\b|AllDirectories/i;
+// ls -R / diff -r: their own flags (ls -la is no tree read)
+const LS_DIFF_TREE = /(?:^|[\s;&|(])(?:ls(?:\.exe)?\s(?:[^;&|\n]*\s)?(?:-[a-zA-Z]*R|--recursive)|diff(?:\.exe)?\s(?:[^;&|\n]*\s)?(?:-[a-zA-Z]*r|--recursive))/;
 // a path built at run time: variables, string joins, parent-folder walks
 const VAR_USE = /\$(?!\?)[\w{(]|%\w+%/;
 const JOIN = /\s-join\b|Join-Path|::Combine|\s-f\s|\.Parent\b|Split-Path|\bdirname\b|\brealpath\b/i;
@@ -319,6 +328,23 @@ const inlineVars = (s) => {
   }
   return out;
 };
+/** Bash: escaped quotes outside single quotes (the '\\'' of a quoted SQL text) are plain characters — left out, not a "/". */
+export function dropEscapedQuotes(s) {
+  // comments, heredocs, line breaks, $'…' and substitutions have quote rules of their own: not followed, text as it is
+  if (/[#\n\r`]|<<|\$['"(]/.test(s)) return s;
+  const text = s;
+  let out = '';
+  let q = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q !== "'" && c === '\\' && (s[i + 1] === '"' || (!q && s[i + 1] === "'"))) { i++; continue; }
+    if (q !== "'" && c === '\\' && s[i + 1] === '\\') { out += c + s[++i]; continue; }
+    if (c === q) q = '';
+    else if (!q && (c === "'" || c === '"')) q = c;
+    out += c;
+  }
+  return q ? text : out;
+}
 /** Deny detail for shell commands that reach the home through variables, globs, recursion or links, else null. */
 export function shellReachRefusal(raw, cwd, tool = 'Bash') {
   for (const variant of new Set([String(raw), ...braceVariants(String(raw))])) {
@@ -333,7 +359,7 @@ function reachOne(cmdText, raw, cwd, tool) {
   // PowerShell: a backslash is always a path separator (gc C:\Users\x\*\* keeps its folder levels).
   const WIN_PATH_START = /^(?:[A-Za-z]:\\|\\\\|~[\w.-]*\\|\.{1,2}\\|%\w+%\\|\$\{?(?:env:)?\w+\}?\\)/;
   const unescaped = tool === 'Bash'
-    ? cmdText.replace(/(^|[\s"'=(])([^\s"']+)/g, (m, pre, tok) => pre + (WIN_PATH_START.test(tok) ? tok : tok.replace(/\\(.)/g, '$1')))
+    ? dropEscapedQuotes(cmdText).replace(/(^|[\s"'=(])([^\s"']+)/g, (m, pre, tok) => pre + (WIN_PATH_START.test(tok) ? tok : tok.replace(/\\(.)/g, '$1')))
     : cmdText;
   const view = expandHome(inlineVars(unescaped.replace(/["'`^]/g, '').replace(/\\/g, '/')));
   // the key's name put together from variables (k=ma; …/${k}sk.key)
@@ -352,7 +378,7 @@ function reachOne(cmdText, raw, cwd, tool) {
     || bases.some((b) => within(home, b));
   const inHome = toks.some((t) => pathy(t) && bases.some((b) => within(absOf(pathPart(t), b), home)));
   const underUser = toks.some((t) => pathy(t) && bases.some((b) => within(absOf(pathPart(t), b), userHome)));
-  const tree = TREE_TOOL.test(view) || (FLAG_TREE_TOOL.test(view) && RECURSE_FLAG.test(view));
+  const tree = TREE_TOOL.test(view) || (FLAG_TREE_TOOL.test(view) && RECURSE_FLAG.test(view)) || LS_DIFF_TREE.test(view);
   if (toks.some((t) => isGlob(t) && globReachesHome(t, bases, tree))) return 'a wildcard that can match the sc4sap home or a profile folder';
   // a walk up from a folder inside the user's home (Split-Path $PROFILE, dirname, .Parent) counts as the home
   const reachesUp = ancestor || (underUser && JOIN.test(view) && /Split-Path|\.Parent|dirname|realpath/i.test(view));
@@ -387,7 +413,10 @@ export function maskKeyRefusal(payload) {
     if (!profileFile && (within(profiles, root) || within(root, profiles))) return `${reason}; grep a single file such as config.json instead`;
   }
   if (SHELL_TOOLS.has(tool)) {
-    const raw = withoutRoleWildcards(String(input.command || ''), payload?.cwd);
+    // results of the project (.sc4sap/work, program, cbo) are not the sc4sap home: see work-commands.mjs
+    const raw = neutralWorkPaths(withoutRoleWildcards(String(input.command || ''), payload?.cwd), {
+      cwd: payload?.cwd, tool, home: sc4sapHome(), isProtected: PROTECTED.test, pluginRoot: resolve(GUARD_DIR, '..', '..'), within,
+    });
     const full = flatten(raw);
     const fullNb = flattenNoBackslash(raw);
     // the shell already sits in a profile folder (its working directory persists)
@@ -449,6 +478,9 @@ export function decide(payload) {
     // a near miss of the allow-list: say what the allowed shape is instead of a misleading key message
     if (SHELL_TOOLS.has(tool) && /(?:md-to-html|build-receipt)\.mjs/i.test(String(input.command || '')))
       return `${keyRefusal}. md-to-html.mjs / build-receipt.mjs pass only as the whole command \`[cd <dir> && ]node <plugin>/scripts/spec/md-to-html.mjs <project>/.sc4sap/program/<NAME>/<file>.md\` or \`[cd <dir> && ]node <plugin>/scripts/evidence/build-receipt.mjs <NAME> [--also <list>] [--unit-test required]\` — nothing before or after it (no ; | && echo $?)`;
+    // result files of the project: say which form passes (work-commands.mjs)
+    if (SHELL_TOOLS.has(tool) && /\.sc4sap[\\/]+(?:work|program|cbo)(?:[\\/\s"']|$)/i.test(String(input.command || '')))
+      return `${keyRefusal}. Result files under <project>/.sc4sap/work, program or cbo: use Read / Glob / Grep, or a command made only of ls, cat, head, tail, wc, grep, find, diff, cmp, sort, cp (no -r), mkdir, cd and this plugin's own scripts — no loop, one-liner, heredoc, substitution, ".." or > redirection; write files with the Write tool`;
     return keyRefusal;
   }
   if (FILE_TOOLS.has(tool)) {
@@ -466,13 +498,16 @@ export function decide(payload) {
   return null;
 }
 
+/** Said with every refusal, to every agent: a refusal is not a hurdle to get past. */
+export const NO_DETOUR = 'If a way is named here, use exactly that one. Otherwise stop and tell the user what was refused and why. Never reach the same thing another way (a script or temp file of your own, another tool, variables, a copy elsewhere).';
+
 async function main() {
   let reason = null;
   if (process.env.DISABLE_SC4SAP !== '1') {
     try {
       reason = decide(JSON.parse(await readStdin()));
     } catch {
-      reason = null;
+      reason = 'the check itself failed, so this call was not checked and is refused. Write the command in a simpler form (one step, no unusual patterns)';
     }
   }
   if (!reason) {
@@ -482,7 +517,7 @@ async function main() {
   console.log(
     JSON.stringify({
       continue: true,
-      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `sc4sap evidence guard: ${reason}` },
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `sc4sap evidence guard: ${reason}. ${NO_DETOUR}` },
     })
   );
 }

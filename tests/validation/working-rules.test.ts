@@ -24,6 +24,8 @@ describe('working rules in the SessionStart reminder', () => {
     expect(ctx).toContain('Self-check before an SAP write (reflection)');
     expect(ctx).toContain('at most 2 rounds');
     expect(ctx).toContain('No double verification');
+    expect(ctx).toContain('A refusal is an answer');
+    expect(ctx).toContain('Never reach the same thing another way');
   });
 
   it('names only skills that exist as having their own QA phase', () => {

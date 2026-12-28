@@ -73,13 +73,13 @@ The main thread's model cannot be changed by a skill (SKILL.md `model:` is ignor
 |---|---|
 | `program-to-manual`, `compare-programs`, `config-to-document`, `create-program` | eco variant (levers A, B, D). `create-program`: executors on Sonnet · medium from the approved spec, Opus · medium only on escalation (repeated syntax failure, `BLOCKED`, novel algorithm) — `skills/create-program/cost-rules.md` § 2. |
 | `program-test` | eco variant (levers A, B): analyst / critic on Sonnet medium, harness repair rounds on Haiku low; coverage review, freeze, mutants, tamper, independent check and masking never skipped (`skills/program-test/SKILL.md` § Eco). |
-| `cbo-relation-map` | eco variant for graph collection only (`collect.md`): whole package → map-only collection (stocker walk on Haiku + Step G, no scouts, no finalize, so no inventory) instead of a full `stock-cbo`; the page build dispatches nothing. |
+| `cbo-relation-map` | eco variant for graph collection only (`collect.md`): whole package → map-only collection (scripted walk + Step G, no scouts, no finalize, so no inventory) instead of a full `stock-cbo`; the page build dispatches nothing. |
 | `setup`, `sap-option`, `sap-doctor`, `mcp-setup`, `trust-session` | No eco variant — run as standard. |
 | `program-to-spec`, `ask-consultant`, `analyze-symptom`, `analyze-code`, `interface-mapping-spec`, `smartform-preview`, `smartform-from-pdf`, `ops-health-check`, `transport-readiness`, `uat-scenarios`, `project-dashboard`, `role-matrix`, `stock-cbo`, `create-object` | **No eco variant — run as standard** (measured 2026-10-26: saving below ~20%, or a large quality loss — fewer review findings, wrong environment, thinner inventory, a spec at one third of the content with no screens; `create-object` / `smartform-from-pdf` dispatch little or no sub-agent work). |
 
 ## eco — lever D: context size
 
-- **Eco moves source reading, it never drops it.** Every object whose source standard would read (scouts, stocker walk, analyst evidence) is still read in eco — by `sap-checker` scouts on Haiku. A document whose flows are inferred from names instead of read source is a failed eco run.
+- **Eco moves source reading, it never drops it.** Every object whose source standard would read (scouts, analyst evidence) is still read in eco — by `sap-checker` scouts on Haiku. A document whose flows are inferred from names instead of read source is a failed eco run.
 - Do not pull large MCP results into the main thread **beyond what the skill's step files assign to it**. Reads a step file gives the main thread (e.g. program-to-spec Step 1 source and screens) stay there. Extra large reads (source over ~300 lines, DDIC of more than 5 objects, package listings) go to a `sap-checker` scout.
 - Delegate reading only to `sap-checker` (it has the source and DDIC tools). Never hand a read to `sap-analyst`, `sap-writer`, `sap-planner` or a module consultant — their tool lists have no source readers (observed 2026-10-26: the analyst returned "tools not available" and the run fell back to `general-purpose`).
 - Prefer `output: "file"` style results / local files and read only the needed range.
