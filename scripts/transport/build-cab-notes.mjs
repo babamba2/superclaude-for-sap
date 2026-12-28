@@ -23,6 +23,7 @@ import { join } from 'node:path';
 import { buildCabModel, indexGraph } from './cab-model.mjs';
 import { UAT_ID, evidenceFor, lintNote, parseEvidence, parseWriter, uatSetsOf } from './cab-evidence.mjs';
 import { applyEdits, fromPage, renderHtml, renderSummary } from './cab-page.mjs';
+import { cliNames } from '../lib/cbo-folder.mjs';
 import { findGraphs, packagesOf } from '../relmap/relmap-find.mjs';
 import { applyTexts, readSideInfo } from '../relmap/build-relation-map.mjs';
 
@@ -64,7 +65,7 @@ export function loadGraphs({ bases = [], dirs = [], packages = '' }) {
 function prepare(o) {
   if (!o.in || !o['out-dir']) throw new Error('--in and --out-dir are required');
   const c = readJson(o.in);
-  const pkgs = o.packages && o.packages !== true ? String(o.packages)
+  const pkgs = o.packages && o.packages !== true ? cliNames(o.packages, '--packages')
     : [...new Set((c.tadir?.rows || []).map((t) => t.package).filter((p) => p && !String(p).startsWith('$')))].join(',');
   const { graphs, missing, ambiguous } = loadGraphs({ bases: o['graph-base'] || [], dirs: o['graph-dir'] || [], packages: pkgs });
   // Evidence only from what is named: --evidence / --uat files, and the UAT sets a given dashboard lists

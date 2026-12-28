@@ -2,7 +2,7 @@
 
 Shared by [`workflow-steps.md`](workflow-steps.md) (stock-cbo Step 3–7). The per-object `GetWhereUsed` graph — one call per package object — moves from one Sonnet stocker working serially to Haiku `sap-checker` workers running in parallel. The stocker keeps every judgment: tiering, business purpose, cross-module gaps, sensitive names, persistence. Model rationale: [`../../common/model-routing-rule.md`](../../common/model-routing-rule.md) § Tier 3 and § Checker fan-out in other skills.
 
-`<DIR>` = the **absolute** directory of the `path=` in the stocker's `WALKED` line. The stocker resolves it per [`../../common/multi-profile-artifact-resolution.md`](../../common/multi-profile-artifact-resolution.md), so it may be under `.sc4sap/work/<alias>/cbo/…` rather than `.sc4sap/cbo/…` — never rebuild it by hand.
+`<DIR>` = the **absolute** directory of the `path=` in the stocker's `WALKED` line. The stocker resolves it per [`../../common/multi-profile-artifact-resolution.md`](../../common/multi-profile-artifact-resolution.md), so it may be under `.sc4sap/work/<alias>/cbo/…` rather than `.sc4sap/cbo/…`; a namespace package `/ABC/X` has the folder `ABC~X` there — never rebuild it by hand.
 
 `<SAPV>` = `sapVersion` from the active profile's `config.json` (`~/.sc4sap/profiles/<alias>/config.json`, legacy `.sc4sap/config.json`), read by the main thread before Step A. **ECC mode** (`<SAPV>` = `ECC`): `GetWhereUsed` returns ADT 404 for programs and tables on ECC, so no dispatch in this flow calls it — scouts write `callers` as `n/a (ECC — where-used unavailable)` and finalize scores from the source / DDIC reference graph built in Step G.
 
@@ -13,6 +13,7 @@ Banner: `▶ phase=walk (stocker) · agent=sap-stocker · model=Sonnet`. The `MO
 ```
 MODE: walk
 Package <PACKAGE> (module <MODULE>, SAP version <SAPV>). Flagship programs: <KEY_PROGRAMS or "none">.
+Inventory folder: <folder of `cbo-run.mjs next`, else .../cbo/<MODULE>/<PACKAGE>, /ABC/X → ABC~X>
 Run Investigation_Protocol steps 1–2 only, write walk.json, return the WALKED line.
 ```
 

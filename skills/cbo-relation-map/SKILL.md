@@ -47,13 +47,13 @@ Settled with the user (2026-11-06) — do not ask again:
 </Decisions_Fixed>
 
 <Paths>
-`<AB>` = the active profile's artifact base ([`../../common/multi-profile-artifact-resolution.md`](../../common/multi-profile-artifact-resolution.md)). `<DIR>` = `<AB>/cbo/<MODULE>/<PACKAGE>` (whole package, the inventory folder), `<UDIR>` = `<AB>/cbo/<MODULE>/<PACKAGE>.used` (used TCodes only). One package → `<DIR or UDIR>/<PACKAGE>-relation-map-<lang>.html`; several → `<AB>/cbo/<MODULE>/_relmap/<A+B+…>-relation-map-<lang>.html`.
+`<AB>` = the active profile's artifact base ([`../../common/multi-profile-artifact-resolution.md`](../../common/multi-profile-artifact-resolution.md)). `<DIR>` = `<AB>/cbo/<MODULE>/<PACKAGE>` (whole package, the inventory folder; `/ABC/X` → `ABC~X`, in page names too), `<UDIR>` = `<AB>/cbo/<MODULE>/<PACKAGE>.used` (used TCodes only). One package → `<DIR or UDIR>/<PACKAGE>-relation-map-<lang>.html`; several → `<AB>/cbo/<MODULE>/_relmap/<A+B+…>-relation-map-<lang>.html`.
 Tool: `node "<PLUGIN_ROOT>/scripts/relmap/build-relation-map.mjs" find --base <dir> … --packages <list>` and `… --dir <dir> [--dir <dir2> …] --lang ko|en|ja [--snippets [--src <dir> …]] [--includes keep] [--sid <SID>] [--max-bytes <n>] [--out <file>]` — both offline; the header of that file lists every option.
 </Paths>
 
 <Workflow>
 **Step 0 — Intake.** From ARGUMENTS, plain words or one `Label: value` line each (web form):
-- `Packages: ZMM*, ZSD_CBO` — names or prefixes ending in `*` or `%` (`ZMM%` = `ZMM*`; write `%` on the command line where `*` is refused), comma-separated (required; ask once if none)
+- `Packages: ZMM*, ZSD_CBO` — names or prefixes ending in `*` or `%` (`ZMM%` = `ZMM*`; write `%` on the command line where `*` is refused, and a namespace package `/ABC/X` always as `ABC~X`: Git Bash turns a leading `/` into a Windows path), comma-separated (required; ask once if none)
 - `Scope: Use existing graph | Collect whole package | Collect used TCodes only` — default *Use existing graph*: never collect unasked. The two Collect values go to [`collect.md`](collect.md) § A / § B for those packages (reads SAP)
 - `Source lines: Yes | No` → `--snippets` (default Yes)
 - `Language: Korean | English | Japanese` → `--lang ko | en | ja` (default: the profile language; Korean page + English companion when nothing is named)

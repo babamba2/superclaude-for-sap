@@ -66,7 +66,7 @@
 | `/sc4sap:module-to-process` | Die Geschäftsprozesse eines Moduls als eine HTML-Seite. |
 | `/sc4sap:uat-scenarios` | UAT- und Integrationstest-Szenarien, die Sie weiter bearbeiten können. |
 | `/sc4sap:cbo-relation-map` | Eine Karte, wie Ihre Z- / Y-Objekte zusammenhängen. |
-| `/sc4sap:stock-cbo` | Bestandsaufnahme eines Z-Pakets. Spätere Entwicklungen nutzen vorhandene Objekte zuerst. |
+| `/sc4sap:stock-cbo` | Bestandsaufnahme eines Z-Pakets, mehrerer Pakete, ganzer Module oder aller Pakete. Spätere Entwicklungen nutzen vorhandene Objekte zuerst. |
 
 ### PM / PMO
 

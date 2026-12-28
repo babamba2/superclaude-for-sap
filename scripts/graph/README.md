@@ -10,6 +10,7 @@ Turns ABAP source already saved on disk into `graph.json`: objects as nodes, typ
 | `ddic-queries.mjs` | Step G3a plan: the single-table `GetSqlQuery` statements on DD01L / DD03L / DD04L / DD05S / DD08L / DD26S / DD30L / DD31S / DD35L / DD40L for a package's members (`--dir`, chunked `IN` lists — ECC 50 / S4 200 names via `--sap-version`, row_number 5000 = ECC `TABLE_READ` cap; `--out` writes the plan + checker slices) |
 | `collect-ddic-reads.mjs` | Step G3a collector: matches the `sap-checker` `dd-read` result files (MCP output `sql/`) to the plan by exact SQL text → `ddic-reads.json` |
 | `build-package-graph.mjs` | one call for the stocker flow's Step G: member PROG / FUGR folders from the MCP output dir + tcodes / DDIC / usage files in the inventory dir → `graph.json`, `usage-result.json`, `usage.md` |
+| `cbo-run.mjs` | runs of `/sc4sap:stock-cbo` over several packages: read plans for the package list, module per package, fresh inventories, run state (`cbo/_run/`), overview `cbo/index.md` |
 | `graph-query.mjs` | callers / reach / impact / flow / components / stats / usage over a graph.json |
 | `extract-fields.mjs` | field-level CRUD → `fields.json` (below); `query <fields.json> <T-F \| S-F \| T> [--md]` |
 | `import-usage.mjs` | user-submitted usage from another system (ST03N / SM37 export as .xlsx or text, or a pasted list) → the `tcodes` / `jobs` side of `usage.json`, members only, with `source` |

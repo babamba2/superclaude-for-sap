@@ -9,7 +9,7 @@ Runs immediately after `<MODULE>` and `<PACKAGE>` are resolved during Phase 1 (i
 
 Steps:
 1. Resolve `<MODULE>` (from interview) and `<PACKAGE>` (from interview dimension #6).
-2. Check whether `.sc4sap/cbo/<MODULE>/<PACKAGE>/inventory.json` exists.
+2. Check whether `.sc4sap/cbo/<MODULE>/<PACKAGE>/inventory.json` exists (`/ABC/X` → folder `ABC~X`).
    - **Exists** → Read it. Extract the `objects[]` array. Treat every entry as a **reuse candidate** and surface it in Phase 2 / Phase 3 so the planner and writer prefer the existing asset over creating a new one.
    - **Does not exist** → Offer the user three options in one question:
      > "No CBO inventory at `.sc4sap/cbo/<MODULE>/<PACKAGE>/`. Pick one: **(A) stock now** — dispatch `sap-stocker` inline (Sonnet, ~2-5 min, recommended) · **(B) skip** — continue without reuse analysis · **(C) cancel** — I'll run `/sc4sap:stock-cbo` separately first."

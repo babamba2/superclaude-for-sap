@@ -1,13 +1,13 @@
 # Stock CBO — Workflow Steps
 
-Referenced by `SKILL.md`. The orchestration is **3 main-thread Socratic steps** (Step 1 / 1.5 / 2) followed by **one delegated dispatch to `sap-stocker`** (Step 3–7) and a **main-thread hand-off summary** (Step 8).
+Referenced by `SKILL.md`; the steps for **one** package. Several packages → [`multi-package.md`](multi-package.md), which runs Step 3–7 per package and replaces the intake and the hand-off. The orchestration is **3 main-thread Socratic steps** (Step 1 / 1.5 / 2) followed by **one delegated dispatch to `sap-stocker`** (Step 3–7) and a **main-thread hand-off summary** (Step 8).
 
 ## Main-thread Socratic intake
 
 **Step 1 — Ask for the CBO package name** (exactly one question)
-> "Which CBO package do you want to analyze? (e.g., `ZSD_MAIN`, `ZMM_CORE`). If you only know a prefix like `ZSD*`, tell me the prefix and I will search for packages."
+> "Which CBO package do you want to analyze? (e.g., `ZSD_MAIN`, `ZMM_CORE`). Several are fine too: a list, a prefix like `ZSD*`, one or more modules (`Module: SD, MM`), or `ALL` for every customer package."
 
-- If the user gives a prefix pattern: call `SearchObject(object_type='DEVC', object_name=<prefix>)` and list matches, then re-ask.
+- A list, a prefix, modules or `ALL` → continue with [`multi-package.md`](multi-package.md).
 - Verify the final package with `GetPackage(<name>)`. If it does not exist, report and stop.
 
 **Step 1.5 — Ask about flagship programs in this package** (exactly one question, optional)
@@ -41,7 +41,7 @@ Across the walk and finalize dispatches the stocker executes the full inventory 
 - **Business purpose inference** (DDIC signals): role classification — `header / line / log / mapping / classification / config / util / service / event / dto` — plus 1–2 sentence purpose.
 - **Cross-module gap** (read `SAP_ACTIVE_MODULES` from `sap.env`/`config.json`): per `common/active-modules.md` matrix, flag expected-but-missing integration fields (e.g., MM CBO without `PS_POSID` when PS is active) → `inventory.json → crossModuleGaps[]`.
 - **Sensitive-name check** against `exceptions/custom-patterns.md` (PII / HR / CUST / BANK / PRICE / ...). Never calls `GetTableContents`; `GetSqlQuery` only for the Step G3a DD* reads ([`graph-usage.md`](graph-usage.md)).
-- **Persist** `.sc4sap/cbo/<MODULE>/<PACKAGE>/{index.md, inventory.json}` (+ optional `raw-walk.md` if the package has <200 objects).
+- **Persist** `.sc4sap/cbo/<MODULE>/<PACKAGE>/{index.md, inventory.json}` (+ optional `raw-walk.md` if the package has <200 objects); a namespace package `/ABC/X` has the folder `ABC~X`.
 
 `inventory.json` schema example (authoritative — also referenced by `create-program`, `create-object`):
 ```json
@@ -116,6 +116,10 @@ Required sections (15–25 lines, markdown):
 5. **▶ Next step hint** — one line pointing to which downstream skill to run next (create-program / create-object / program-to-spec).
 
 Be concrete: prefer "ZFM_CALC_SD_MARGIN — calculates gross margin per sales order line; call from any billing-related new program" over generic "utility FM".
+
+### Overview (both branches)
+
+Only when `cbo/index.md` exists under the active artifact base (an earlier run over several packages wrote it): refresh it with `node "<PLUGIN_ROOT>/scripts/graph/cbo-run.mjs" overview`. No question, no output line.
 
 ### HTML view (both branches, optional)
 

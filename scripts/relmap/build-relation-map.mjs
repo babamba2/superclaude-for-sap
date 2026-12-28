@@ -27,6 +27,7 @@ import { buildModel } from './relmap-model.mjs';
 import { renderPage } from './relmap-page.mjs';
 import { buildFieldBlock, mergeFields } from './relmap-fields.mjs';
 import { isCustomName } from '../graph/ddic-edges.mjs';
+import { cliNames, packageFolder } from '../lib/cbo-folder.mjs';
 import { mergeGraphs } from '../process/merge-graphs.mjs';
 import { TEXT_READS } from '../graph/ddic-queries.mjs';
 import { findGraphs } from './relmap-find.mjs';
@@ -240,7 +241,7 @@ function findArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--base') f.bases.push(argv[++i]);
-    else if (k === '--packages') f.packages = argv[++i];
+    else if (k === '--packages') f.packages = cliNames(argv[++i], k);
     else throw new Error(`unknown option ${k}`);
   }
   return f;
@@ -266,8 +267,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const first = a.dirs[0] || dirname(a.graphs[0]);
     if (!a.out) {
       a.out = graphs.length > 1
-        ? join(dirname(first), '_relmap', `${[...new Set(graphs.map((g) => String(g.package || 'package').toUpperCase()))].join('+')}-relation-map-${a.lang}.html`)
-        : join(first, `${graphs[0].package || 'package'}-relation-map-${a.lang}.html`);
+        ? join(dirname(first), '_relmap', `${[...new Set(graphs.map((g) => packageFolder(g.package || 'package')))].join('+')}-relation-map-${a.lang}.html`)
+        : join(first, `${graphs[0].package ? packageFolder(graphs[0].package) : 'package'}-relation-map-${a.lang}.html`);
     }
     // <artifactBase>/cbo/<MODULE>/<PACKAGE> → <artifactBase>/mcp-output/src
     if (a.snippets && !a.src.length) a.src = [join(first, '..', '..', '..', 'mcp-output', 'src')];

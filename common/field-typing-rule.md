@@ -50,7 +50,7 @@ Each field goes through this order on every run — no shortcut, no cached guess
 1. **Standard DE search** — call `SearchObject` with `query = <field-semantic-guess>` and `object_type = DTEL`, or match the field name against the **Common Standard DE Reference** below.
    - Hit → priority 1. Use that DE as `rollname`. Stop.
    - Miss → continue.
-2. **CBO DE search** — if `.sc4sap/cbo/<MODULE>/<PACKAGE>/inventory.json` exists, grep it for a DE whose role / domain / length / label matches. Also call `SearchObject` with the project Z-prefix (e.g., `ZFIE*`).
+2. **CBO DE search** — if `.sc4sap/cbo/<MODULE>/<PACKAGE>/inventory.json` (`/ABC/X` → folder `ABC~X`) exists, grep it for a DE whose role / domain / length / label matches. Also call `SearchObject` with the project Z-prefix (e.g., `ZFIE*`).
    - Hit → priority 2. Stop.
    - Miss → continue.
 3. **New CBO DE decision** — does the field justify a new DE? Apply the priority-3 gate (reuse ≥ 2 OR domain-specific label). If yes → priority 3; emit a `CreateDataElement` (on ECC with a domain; helper program only on a fallback error per `ecc-ddic-fallback.md`). Then reference it as `rollname`.

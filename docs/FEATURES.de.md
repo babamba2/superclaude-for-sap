@@ -113,7 +113,7 @@ Ablauf (Phase 0–8):
 ```
 
 ### `/sc4sap:stock-cbo`
-Durchläuft ein Z-Paket, katalogisiert wiederverwendbare Objekte und führt eine modulübergreifende Lückenanalyse durch.
+Durchläuft ein Z-Paket, katalogisiert wiederverwendbare Objekte und führt eine modulübergreifende Lückenanalyse durch. Auch mehrere Pakete in einem Lauf: eine Liste (`ZSD_MAIN, ZMM_CORE`), ein Präfix (`ZSD*`), alle Pakete bestimmter Module (`Module: SD, MM`) oder `ALL`. Sie laufen nacheinander; ein abgebrochener Lauf wird fortgesetzt, und `.sc4sap/cbo/index.md` gibt die Übersicht.
 ```
 /sc4sap:stock-cbo
 → "Scan ZSD_ORDER package for MM module reuse candidates"

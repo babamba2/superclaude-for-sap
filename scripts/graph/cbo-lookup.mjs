@@ -7,6 +7,8 @@
 //   node cbo-lookup.mjs --base … table <TABLE | TABLE-FIELD | STRUCTURE-FIELD> [--md]
 //   node cbo-lookup.mjs --base … impact <NAME|TYPE:NAME> [--md]
 //
+// A namespace name is ABC~T on the command line (/ABC/T; lib/cbo-folder.mjs → cliNames).
+//
 // Graphs: every graph.json under the bases (depth ≤ 4, _prev-* skipped) — whole-package and used-TCode graphs,
 // several packages and modules. A name can sit in more than one graph: each hit is listed with its graph
 // (package, scope, system, SAP version, built date, age); the graph whose member it is comes first.
@@ -19,6 +21,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cliNames } from '../lib/cbo-folder.mjs';
 import { describeGraph, graphFiles } from '../relmap/relmap-find.mjs';
 import { readSideInfo } from '../relmap/build-relation-map.mjs';
 import { indexGraph, impactOf } from '../transport/cab-model.mjs';
@@ -316,7 +319,7 @@ export function parseArgs(argv) {
     else if (k === '--md') a.md = true;
     else if (k.startsWith('--')) throw new Error(`unknown option ${k}`);
     else if (!a.command) a.command = k;
-    else a.refs.push(k);
+    else a.refs.push(cliNames(k, a.command));
   }
   if (!a.bases.length || !a.command) throw new Error('usage: cbo-lookup.mjs --base <AB>/cbo [--base …] [--system <SID>] <object|table|impact> <NAME> [<NAME> …] [--md]');
   return a;

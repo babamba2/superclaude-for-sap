@@ -113,7 +113,7 @@
 ```
 
 ### `/sc4sap:stock-cbo`
-Z パッケージをたどり、再利用できる資産をカタログ化し、モジュール横断のギャップ分析を行います。
+Z パッケージをたどり、再利用できる資産をカタログ化し、モジュール横断のギャップ分析を行います。複数パッケージも 1 回で実行できます。一覧（`ZSD_MAIN, ZMM_CORE`）、接頭辞（`ZSD*`）、モジュール単位（`Module: SD, MM`）、全体（`ALL`）を指定します。1 つずつ順に処理し、中断した実行は再開できます。全体の一覧は `.sc4sap/cbo/index.md` です。
 ```
 /sc4sap:stock-cbo
 → "Scan ZSD_ORDER package for MM module reuse candidates"

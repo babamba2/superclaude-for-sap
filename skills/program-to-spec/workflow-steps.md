@@ -15,7 +15,7 @@ Never skip entirely unless the user supplies `object=... depth=L2 format=md,html
 **Step 1.5 — CBO inventory lookup** (auto)
 - Resolve `<PACKAGE>` from `GetObjectInfo` above.
 - Ask the user one question: "Which module does package `<PACKAGE>` belong to? (SD / MM / PP / PM / QM / WM / TM / TR / FI / CO / HCM / BW / PS / Ariba)" — only if the module cannot be derived from `.sc4sap/config.json` or the package's existing CBO folder.
-- Check `.sc4sap/cbo/<MODULE>/<PACKAGE>/inventory.json`.
+- Check `.sc4sap/cbo/<MODULE>/<PACKAGE>/inventory.json` (`/ABC/X` → folder `ABC~X`).
   - **Exists** → Load it. When the analyst describes data sources, tables, or helper calls in Step 3, annotate each one that matches an inventory entry with its CBO role + one-line business purpose (e.g., "writes to `ZSD_ORDER_LOG` — append-only sales-order processing log"). This turns opaque Z-references in the spec into named reusable assets.
   - **Missing** → Print one line: "No CBO inventory at `.sc4sap/cbo/<MODULE>/<PACKAGE>/`. Run `/sc4sap:stock-cbo` first for richer spec annotations, or type `skip` to proceed."
 - Persist the loaded entries to `<base>/specs/<OBJECT>/cbo-context.md` so sap-analyst and sap-writer consume it in Step 3.

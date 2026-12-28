@@ -113,7 +113,7 @@ Flow (Phase 0–8):
 ```
 
 ### `/sc4sap:stock-cbo`
-Walks a Z-package, catalogs reusable assets, runs cross-module gap analysis.
+Walks a Z-package, catalogs reusable assets, runs cross-module gap analysis. Several packages in one run: a list (`ZSD_MAIN, ZMM_CORE`), a prefix (`ZSD*`), all packages of some modules (`Module: SD, MM`) or `ALL`. They run one after the other; a stopped run resumes, and `.sc4sap/cbo/index.md` gives the overview.
 ```
 /sc4sap:stock-cbo
 → "Scan ZSD_ORDER package for MM module reuse candidates"

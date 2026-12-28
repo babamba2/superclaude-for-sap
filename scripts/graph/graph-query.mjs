@@ -20,6 +20,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cliNames } from '../lib/cbo-folder.mjs';
 
 export const FLOW_KINDS = ['launches', 'include', 'calls', 'submits', 'starts'];
 const SOURCE_TYPES = ['PROG', 'FUGR', 'FUNC', 'CLAS', 'INTF'];
@@ -435,6 +436,8 @@ export function runQuery(argv) {
   if (!fn) throw new Error(`unknown command: ${cmd}`);
   const needsId = ['callers', 'reach', 'impact', 'flow', 'usage'].includes(cmd);
   if (needsId && !pos[0]) throw new Error(`${cmd} needs ${cmd === 'usage' ? 'a usage.json' : 'an id'}`);
+  if (needsId && cmd !== 'usage') pos[0] = cliNames(pos[0], cmd);
+  if (opts.entries) opts.entries = cliNames(opts.entries, '--entries');
   const res = needsId ? fn(G, pos[0], opts) : fn(G, opts);
   return opts.md ? toMarkdown(cmd, res) : JSON.stringify(res, null, 2);
 }

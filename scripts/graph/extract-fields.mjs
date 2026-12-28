@@ -19,6 +19,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cliNames } from '../lib/cbo-folder.mjs';
 import { lexAbap, statementText } from './abap-lexer.mjs';
 import { isCustomName, loadDdicReads } from './ddic-edges.mjs';
 import { discoverUnits, normalizeMembers } from './extract-edges.mjs';
@@ -337,7 +338,7 @@ function loadFieldRows(path) {
 function runCli(argv) {
   if (argv[0] === 'query') {
     const fx = JSON.parse(readFileSync(argv[1], 'utf8'));
-    const u = fieldUsage(fx, argv[2]);
+    const u = fieldUsage(fx, cliNames(argv[2], 'query'));
     return argv.includes('--md') ? usageMarkdown(u) : JSON.stringify(u);
   }
   const a = { progDirs: [] };

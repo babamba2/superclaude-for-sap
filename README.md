@@ -68,7 +68,7 @@ Current plugin version: 1.3.0.
 | `/sc4sap:module-to-process` | A process map of a module, from the TCodes users really run |
 | `/sc4sap:uat-scenarios` | UAT and integration test scenarios, kept as one editable set |
 | `/sc4sap:cbo-relation-map` | A map of how your custom objects relate |
-| `/sc4sap:stock-cbo` | A list of the custom objects of a package, so new work reuses them |
+| `/sc4sap:stock-cbo` | A list of the custom objects of a package, of whole modules or of all packages, so new work reuses them |
 
 ### PM and PMO
 

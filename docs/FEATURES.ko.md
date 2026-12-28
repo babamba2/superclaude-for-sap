@@ -113,7 +113,7 @@
 ```
 
 ### `/sc4sap:stock-cbo`
-Z 패키지를 훑어 재사용 가능한 자산을 목록으로 만들고, 모듈 간 갭 분석을 해요.
+Z 패키지를 훑어 재사용 가능한 자산을 목록으로 만들고, 모듈 간 갭 분석을 해요. 한 번에 여러 패키지도 돼요. 목록(`ZSD_MAIN, ZMM_CORE`), 접두어(`ZSD*`), 모듈 전체(`Module: SD, MM`), 전체(`ALL`)로 지정해요. 패키지를 하나씩 차례로 처리하고, 멈춘 실행은 이어서 해요. 전체 현황은 `.sc4sap/cbo/index.md`에 있어요.
 ```
 /sc4sap:stock-cbo
 → "Scan ZSD_ORDER package for MM module reuse candidates"

@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [1.3.9] — 2026-12-28
+
+### Added
+
+- **stock-cbo over several packages:** a list, a prefix (`ZSD*`), all packages of one or more modules (`Module: SD, MM` without a package) or `ALL`. Customer packages only, local ones left out. The module of each package comes from its existing inventory folder or its application component; the undecided ones are asked in one table. One gate before the walk, inventories of at most 7 days are reused, a failed package does not stop the run, a stopped run resumes, and `cbo/index.md` gives the overview. New script `scripts/graph/cbo-run.mjs` (no SAP calls). A single package works as before.
+- **Namespace packages in the CBO inventory:** `/ABC/X` is stored in the folder `ABC~X` (was nested folders); stock-cbo and the relation map use the same rule, older nested folders are still read. On a command line such names are written `ABC~X` (also `ABC~%`, `ZP=ABC~X`), because Git Bash turns a leading `/` into a Windows path; a rewritten path is refused with the right form.
+
 ## [1.3.8] — 2026-12-24
 
 ### Changed

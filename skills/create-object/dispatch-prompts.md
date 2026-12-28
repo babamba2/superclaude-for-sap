@@ -51,7 +51,7 @@ Return structure (JSON-like):
   }
 
 Rules:
-- Field typing: always follow common/field-typing-rule.md — run SearchObject(DTEL) + check .sc4sap/cbo/<MODULE>/<PACKAGE>/inventory.json before falling back to primitives.
+- Field typing: always follow common/field-typing-rule.md — run SearchObject(DTEL) + check .sc4sap/cbo/<MODULE>/<PACKAGE>/inventory.json (/ABC/X → folder ABC~X) before falling back to primitives.
 - FM signature: always inline in the FUNCTION statement per common/function-module-rule.md.
 - Naming: already validated by main before dispatch, but reject if any second-pass check fails.
 ```
