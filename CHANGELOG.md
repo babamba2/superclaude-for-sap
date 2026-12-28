@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added
+
+- **Common packages in the CBO inventory:** a package every module uses is stocked once under the module `COMMON` (`common/common-packages.md`). `create-program`, `create-object`, `program-to-spec` and `program-to-manual` read it besides the inventory of their own module, and prefer a fitting common object. Its objects are ranked by their users in the other stocked packages (`cbo-common.mjs usage`); a run over several packages takes `COMMON` last.
+
 ## [1.3.10] — 2026-12-28
 
 ### Changed

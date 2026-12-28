@@ -56,6 +56,8 @@ Main writes every `CHECKER … END` block unchanged to `<DIR>/scout-facts.md`. A
 
 Runs on every package after Step C (or after the gate when Step C is skipped). It fetches the sources, then collects TCode mapping, DDIC typing and, on ECC, TCode / job usage, and builds `<DIR>/graph.json` (+ `usage-result.json`). Spec: [`graph-usage.md`](graph-usage.md). A failure in any sub-step degrades to fewer edges, never a stop.
 
+**Module `COMMON` only** — then count the users in the other stocked packages (one call, no SAP): the `usage` command of [`../../common/common-packages.md`](../../common/common-packages.md) → `<DIR>/external-usage.json`. Without it the shared objects rank as unused.
+
 ## Step D — Finalize (`sc4sap:sap-stocker`, `MODE: finalize`)
 
 Banner: `▶ phase=finalize (stocker) · agent=sap-stocker · model=Sonnet`.
@@ -65,7 +67,8 @@ MODE: finalize
 Package <PACKAGE> (module <MODULE>, SAP version <SAPV>). Flagship programs: <KEY_PROGRAMS or "none">.
 Plugin root: <PLUGIN_ROOT>
 Inputs: <DIR>/walk.json, <DIR>/scout-facts.md (absent when the gate skipped Step C),
-  <DIR>/graph.json and <DIR>/usage-result.json (each absent when Step G could not build it).
+  <DIR>/graph.json and <DIR>/usage-result.json (each absent when Step G could not build it),
+  <DIR>/external-usage.json (module COMMON only).
 Run Investigation_Protocol steps 3–8.
 ```
 

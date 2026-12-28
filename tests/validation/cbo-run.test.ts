@@ -69,7 +69,7 @@ describe('cbo-run: pure rules', () => {
     expect(['', 'CA', 'BC-ABA', 'LO-MD', 'LE', 'SDX', undefined].map((c) => moduleOfComponent(c as string))).toEqual([null, null, null, null, null, null, null]);
   });
   it('suggests a module from the name only when it stands alone in it', () => {
-    expect(['ZSD_MAIN', 'Z_MM_CORE', 'ZFI01', '/ABC/PP_X', 'ZHR_X', 'ZCOMMON', 'ZPSD'].map(suggestModule)).toEqual(['SD', 'MM', 'FI', 'PP', 'HCM', null, null]);
+    expect(['ZSD_MAIN', 'Z_MM_CORE', 'ZFI01', '/ABC/PP_X', 'ZHR_X', 'ZCOMMON', 'ZCOMM1', 'ZPSD'].map(suggestModule)).toEqual(['SD', 'MM', 'FI', 'PP', 'HCM', 'COMMON', 'COMMON', null]);
   });
   it('reads the scope: ALL, prefixes, names, `%`; refuses SAP packages', () => {
     expect(parseScope('all')).toMatchObject({ patterns: ['Z*', 'Y*'], named: [], refused: [] });

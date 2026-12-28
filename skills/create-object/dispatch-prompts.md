@@ -17,6 +17,7 @@ Metadata:
   package      : <PACKAGE>
   transport    : <TRKORR or "$TMP">
   extra_fields : <per-module integration fields confirmed by user>  // Tables/Structures only
+  common_objects : <output of the `list` command of common/common-packages.md with --type DTEL,DOMA,STRU, run by main before this dispatch; or "none">  // Tables/Structures only
   fm_signature : <IMPORTING/EXPORTING/CHANGING/TABLES/EXCEPTIONS>   // FunctionModule only
 
 Execute in order:
@@ -51,7 +52,7 @@ Return structure (JSON-like):
   }
 
 Rules:
-- Field typing: always follow common/field-typing-rule.md — run SearchObject(DTEL) + check .sc4sap/cbo/<MODULE>/<PACKAGE>/inventory.json (/ABC/X → folder ABC~X) before falling back to primitives.
+- Field typing: always follow common/field-typing-rule.md — run SearchObject(DTEL) + check .sc4sap/cbo/<MODULE>/<PACKAGE>/inventory.json (/ABC/X → folder ABC~X) and `common_objects` above (a fitting common object goes first) before falling back to primitives.
 - FM signature: always inline in the FUNCTION statement per common/function-module-rule.md.
 - Naming: already validated by main before dispatch, but reject if any second-pass check fails.
 ```

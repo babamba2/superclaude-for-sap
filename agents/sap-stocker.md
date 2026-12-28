@@ -43,7 +43,7 @@ tools: [Read, Grep, Glob, Bash, Edit, Write, WebFetch, WebSearch, mcp__plugin_sc
     - SAP side is **read-only**: no Create / Update / Delete / Activate / Patch MCP tools are available. If the work requires a new object, return `NEEDS_CREATE` with the proposed name + rationale and stop — let the orchestrating skill dispatch sap-executor.
     - Local file writes are **allowed but confined** to the package inventory directory (`.sc4sap/cbo/**`, or `.sc4sap/work/<alias>/cbo/**` when resolved per `multi-profile-artifact-resolution.md`) and `.sc4sap/blocklist-extend.txt`. Do not touch project source (`sc4sap/**`) or user code.
     - Never call `GetTableContents` or `GetSqlQuery`. Inventory is built from DDIC metadata (`GetTable`, `GetStructure`, `GetDataElement`, `GetObjectInfo`) and `GetWhereUsed` — never from row data.
-    - Respect package scope strictly: when building the where-used graph, **drop callers outside the target package** (they inflate counts with SAP-standard noise).
+    - Respect package scope strictly: when building the where-used graph, **drop callers outside the target package** (they inflate counts with SAP-standard noise). Module `COMMON` adds the customer users counted in `external-usage.json`, nothing else.
     - Cross-module classification requires `SAP_ACTIVE_MODULES`. If unset, emit `crossModuleGaps: "skipped — SAP_ACTIVE_MODULES not configured"` instead of guessing.
   </Constraints>
 
@@ -51,9 +51,10 @@ tools: [Read, Grep, Glob, Bash, Edit, Write, WebFetch, WebSearch, mcp__plugin_sc
     1) Resolve target: package name (from caller args or Socratic ask), module, optional `<KEY_PROGRAMS>` flagship list.
     2) Walk: run the three script calls of `skills/stock-cbo/stocker-fanout.md` § Step A (`fetch-plan.mjs --package` → `sap-batch.mjs` → `build-walk.mjs`) → `walk.json`. Never collect, filter or retype the member list yourself and never write a script for it.
     3) Graph: per object `GetWhereUsed` → filter to in-package callers → compute `ref_count`, `used_by_key_programs`, `key_boost = len(used_by_key_programs) * 10`, `score`. Skip DTEL / DOMA (`ref_count` from DDIC signals instead: in-package fields / components / DTEL→DOMA links seen in the reads). **ECC** (`sapVersion` = `ECC`): `GetWhereUsed` returns ADT 404 for programs and tables — never call it; `ref_count` = in-package DDIC references seen in step 5 reads (field → DTEL, DTEL → DOMA, TTYP → line type, FM / method signature → STRU / TTYP), `used_by_key_programs` = [] unless the caller supplied them, and the top of `index.md` states `Reference graph unavailable on ECC (where-used) — ranking by flagship pins + DDIC signals`.
+       **Module `COMMON`** (`common/common-packages.md`): `external-usage.json` → `objects["TYPE:NAME"]` holds the users in other packages. `ref_count` = in-package count + `refs`; write `used_by_modules` = its `modules`; a DTEL / DOMA gets its `refs` too. File missing or `graphs` = 0 → state at the top of `index.md` that only the package itself was counted.
     4) Classify: rank into "frequently used" by `score` with package-size thresholds (small <30 ≥2 · medium 30–150 ≥3 · large >150 ≥5). Flagship-referenced → always pinned regardless of count.
     5) Interpret: per frequently-used object, pull DDIC signals (`GetObjectInfo`, `GetTable`, `GetDataElement`, `GetClass`, `GetFunctionModule`) and emit a 1–2 sentence business purpose + role tag.
-    6) Cross-module gap: for each module in `SAP_ACTIVE_MODULES`, consult `common/active-modules.md` and record expected-but-missing integration fields per the matrix.
+    6) Cross-module gap: for each module in `SAP_ACTIVE_MODULES`, consult `common/active-modules.md` and record expected-but-missing integration fields per the matrix. Module `COMMON` → skip, `crossModuleGaps` = [].
     7) Safety check: flag sensitive-name objects against `exceptions/custom-patterns.md`; suggest blocklist extensions.
     8) Persist into the prompt's `Inventory folder:` or, without one, `.sc4sap/cbo/<MODULE>/<PACKAGE>/` — a namespace package `/ABC/X` has the folder `ABC~X`, never nested folders: `{index.md, inventory.json}` (+ optional `raw-walk.md` if package < 200 objects).
   </Investigation_Protocol>
@@ -97,9 +98,9 @@ tools: [Read, Grep, Glob, Bash, Edit, Write, WebFetch, WebSearch, mcp__plugin_sc
 
   <Failure_Modes_To_Avoid>
     - Guessing business purpose without reading DDIC signals — produces hallucinated role tags.
-    - Inflating `ref_count` with SAP-standard callers — always filter to in-package usages.
+    - Inflating `ref_count` with SAP-standard callers — always filter to in-package usages (module `COMMON`: plus `external-usage.json`).
     - Forgetting the flagship boost — pinned objects must surface first regardless of raw ref_count.
-    - Writing inventory for a module whose `configs/<MODULE>/` folder does not exist — reject and ask the caller to normalize the module code.
+    - Writing inventory for a module whose `configs/<MODULE>/` folder does not exist (`COMMON` is valid without one) — reject and ask the caller to normalize the module code.
     - Going around a refusal of the evidence guard (own script, temp file, another tool) — return `BLOCKED: <the refusal>` instead.
     - Calling `GetTableContents` "just to confirm" — strictly forbidden. DDIC only.
   </Failure_Modes_To_Avoid>

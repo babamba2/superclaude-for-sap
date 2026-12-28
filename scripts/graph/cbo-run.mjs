@@ -33,7 +33,8 @@ const DAY = 86_400_000;
 export const FRESH_DAYS = 7; // same limit as the walk reuse of stocker-fanout.md
 export const SEARCH_MAX = 1000;
 const SPLIT_CHARS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_'];
-export const MODULES = ['SD', 'MM', 'PP', 'PM', 'QM', 'WM', 'TM', 'TR', 'FI', 'CO', 'HCM', 'BW', 'PS', 'Ariba'];
+// COMMON = packages every module uses (common/common-packages.md). Last: its usage counts come from the other packages' graphs
+export const MODULES = ['SD', 'MM', 'PP', 'PM', 'QM', 'WM', 'TM', 'TR', 'FI', 'CO', 'HCM', 'BW', 'PS', 'Ariba', 'COMMON'];
 
 // Application component → module; the longest prefix wins. Components that serve several modules
 // (CA, BC, LO, LE, IM, RE, CS, EC, …) are left out on purpose: those packages are asked, not guessed.
@@ -60,7 +61,7 @@ export function moduleOfComponent(component) {
 export function suggestModule(name) {
   const bare = String(name).toUpperCase().replace(/^\/[^/]+\//, '').replace(/^[ZY]_?/, '');
   const tokens = bare.split('_').map((t) => t.replace(/\d+$/, ''));
-  const alias = { HR: 'HCM', EWM: 'WM', ARIBA: 'Ariba' };
+  const alias = { HR: 'HCM', EWM: 'WM', ARIBA: 'Ariba', COMM: 'COMMON', CMN: 'COMMON' };
   for (const t of tokens) {
     const m = alias[t] || MODULES.find((x) => x.toUpperCase() === t);
     if (m) return m;

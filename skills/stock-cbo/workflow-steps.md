@@ -19,10 +19,10 @@ Referenced by `SKILL.md`; the steps for **one** package. Several packages → [`
 - **Why this step exists**: CBO objects referenced by user-marked flagship programs carry stronger business signal than pure internal reference count. In the stocker's scoring pass they receive a `key_boost = len(used_by_key_programs) * 10` so they surface at the top of the inventory.
 
 **Step 2 — Ask which module this package belongs to** (exactly one question, constrained list)
-> "Which SAP module does this package belong to? Pick one of: SD / MM / PP / PM / QM / WM / TM / TR / FI / CO / HCM / BW / PS / Ariba."
+> "Which SAP module does this package belong to? Pick one of: SD / MM / PP / PM / QM / WM / TM / TR / FI / CO / HCM / BW / PS / Ariba — or COMMON, when every module uses it."
 
-- Valid values = folder list under `configs/`. Reject anything else and re-ask.
-- Normalize to uppercase (e.g., `sd` → `SD`) and verify `configs/<MODULE>/` exists.
+- Valid values = folder list under `configs/`, plus `COMMON` ([`../../common/common-packages.md`](../../common/common-packages.md); it has no `configs/` folder). Reject anything else and re-ask.
+- Normalize to uppercase (e.g., `sd` → `SD`) and verify `configs/<MODULE>/` exists (not for `COMMON`).
 
 ## Delegated stocking (walk → Haiku scout fan-out → finalize)
 

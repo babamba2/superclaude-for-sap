@@ -24,7 +24,8 @@ Steps:
        On stocker success, re-read the freshly written `inventory.json` and continue to step 3. On `BLOCKED`, surface the reason, fall back to option (B), and log `cbo_inventory: "stock_failed: <reason>"`.
      - **(B) skip** → Record `cbo_inventory: "skipped"` in `.sc4sap/program/{PROG}/platform.md` and continue.
      - **(C) cancel** → Stop the skill and let the user run `/sc4sap:stock-cbo` manually.
-3. Persist the loaded inventory to `.sc4sap/program/{PROG}/cbo-context.md` — one bullet per reusable object: name · type · role · one-line purpose · `reuse_hint`. Planner, writer, and executor all read this file.
+3. **Common packages** — whatever `<MODULE>` is, and also after (B) skip: run the `list` command of [`../../common/common-packages.md`](../../common/common-packages.md) and add its objects as reuse candidates (they go before module objects of the same purpose).
+4. Persist the loaded inventory to `.sc4sap/program/{PROG}/cbo-context.md` — one bullet per reusable object: name · type · role · one-line purpose · `reuse_hint`. Planner, writer, and executor all read this file.
 
 Reuse gating rule (applied by `sap-planner` and `sap-writer`):
 - If an inventory entry matches the spec's semantic need (same role + matching FK pattern + purpose overlap), **default to reuse**. Only propose a new Z-object when the consultant or user explicitly rejects the candidate, with the rejection reason logged in `plan.md`.

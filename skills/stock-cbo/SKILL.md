@@ -76,7 +76,7 @@ Main thread NEVER calls `GetPackageContents` / `GetWhereUsed` as a tool for the 
 .sc4sap/cbo/
 ├── index.md                # overview over all inventories (runs over several packages)
 ├── _run/                   # state of a run over several packages (resume)
-└── <MODULE>/               # SD, MM, PP, PM, QM, WM, TM, TR, FI, CO, HCM, BW, PS, Ariba
+└── <MODULE>/               # SD, MM, PP, PM, QM, WM, TM, TR, FI, CO, HCM, BW, PS, Ariba, COMMON (used by every module)
     └── <PACKAGE>/          # e.g., ZSD_MAIN; /ABC/X → ABC~X
         ├── index.md        # human-readable summary, grouped by object type
         ├── index.html      # optional single-file HTML view of index.md (offered at Step 8)
@@ -85,6 +85,8 @@ Main thread NEVER calls `GetPackageContents` / `GetWhereUsed` as a tool for the 
         ├── scout-facts.md  # Haiku checker FACT lines (only for packages with ≥ 30 objects)
         └── raw-walk.md     # optional full walk (only if asked or small package)
 ```
+
+A package every module uses (shared structures, utilities) → module `COMMON`: stocked once, read by every module's lookups, ranked by its users in the other packages — [`../../common/common-packages.md`](../../common/common-packages.md).
 </Output_Files>
 
 <MCP_Tools_Used>

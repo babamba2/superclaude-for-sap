@@ -32,7 +32,7 @@ Repeat both with the `plan` / `out` that `resolve` prints until `phase` = `ready
 
 ## 2 — Module per package
 
-`<RUN> plan [--modules SD,MM]` decides per package, first hit wins: the user's answer · the single module of the `Module:` line (named packages) · the module folder that already holds its inventory · the application component, or its parent package's when it has none. Components that serve several modules (CA, BC, LO, …) are not guessed. BASIS < 7.50 does not return the component, so there most new packages end up here:
+`<RUN> plan [--modules SD,MM]` decides per package, first hit wins: the user's answer · the single module of the `Module:` line (named packages) · the module folder that already holds its inventory · the application component, or its parent package's when it has none. Components that serve several modules (CA, BC, LO, …) are not guessed. A package every module uses → `COMMON` ([`../../common/common-packages.md`](../../common/common-packages.md)); it runs last. BASIS < 7.50 does not return the component, so there most new packages end up here:
 
 `undecided` not empty → **one** question for all of them: a table `# · Package · Description · Component · Suggested module` (more than 40 rows → group them by suggestion, list the packages without one), then `Accept the suggestions` / free text such as `ZAB_X = MM, ZCD% = SD, ZTEST% = skip` / `Leave the undecided out`. Never one question per package. Pass the answer on (namespace packages by their `arg`):
 

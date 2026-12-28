@@ -31,7 +31,7 @@ Keep the answers as `lang` and `versionMode` (`minor` / `major` / `same`).
 - Messages: every `MESSAGE` in the source → T100 text via `GetSqlQuery` per `SKILL.md` § Data_Extraction_Safety. On BASIS < 7.50 (ECC) the read needs the `ZMCP_ADT_DISPATCH` helper; when it is refused, take the text from the `WITH` literal or the source comment, and write `E015 (T100 not readable on this release)` otherwise.
 - Write what the screens, statuses, texts and messages say into `<base>/manuals/_work/<PROGRAM>/screens.md` (dynpro flow logic and elements, function codes with texts and keys per status, text symbols, selection texts, message classes) so both Step 3 agents work from the same inventory.
 - Upload template: when the program uploads a file and the user supplies the template (.xlsx), read its sheet (header row, header fill colours, note cells) into `screens.md`. Steps the user does inside that file use a `"kind": "excel"` screen ([`manual-schema.md`](manual-schema.md) §2), never an SAP grid; mockup rows stay invented even when the template carries sample data.
-- Module: from the package's CBO folder (`<base>/cbo/<MODULE>/<PACKAGE>/`, `/ABC/X` → `ABC~X`) or ask one question. When a CBO inventory exists, pass it to both Step 3 agents.
+- Module: from the package's CBO folder (`<base>/cbo/<MODULE>/<PACKAGE>/`, `/ABC/X` → `ABC~X`) or ask one question. When a CBO inventory exists, pass it to both Step 3 agents. The list of the common packages goes to them too, also without a module inventory ([`../../common/common-packages.md`](../../common/common-packages.md)).
 
 ## Step 3 — Analysis (two dispatches in ONE message, parallel)
 
