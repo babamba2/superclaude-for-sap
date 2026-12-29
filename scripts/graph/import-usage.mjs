@@ -8,13 +8,19 @@
 //
 //   node import-usage.mjs --dir <inventory dir> --file <export> --system <SID> [--months 12] [--kind tcodes|jobs]
 //
+//   node import-usage.mjs --dir <inventory dir> --rfc <DESTINATION> --system <SID> --coverage <n> [--months 12]
+//        TCodes read on another system by direct GetTcodeUsage calls: <dir>/used-<k>.txt holds the `used` names of the
+//        call made with <dir>/usage-names-<k>.txt (graph-step.mjs --step usage-names). Every part must be there.
+//   node import-usage.mjs --dir <inventory dir> --measured <dir>/listing --kind tcodes|jobs [--system <SID>]
+//        the answers of the connected system (graph-step.mjs --step usage-local)
+//
 // Formats: .xlsx (cell text), any text (.txt / .csv / .tsv / unconverted list). Names are matched
 // case-insensitively against walk.json → objects[] (TRAN for tcodes, PROG for jobs); everything else
 // in the file (column headers, numbers, other packages' TCodes) is ignored. Every member NOT in the
 // file is written false — the file is taken as the complete list of used names for the window.
 // Prints one JSON line { kind, members, used, notInPackage, usageJson }.
 
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipEntries } from '../spec/xlsx-zip.mjs';
@@ -38,11 +44,15 @@ export function nameTokens(text) {
   return new Set((text.toUpperCase().match(/[A-Z0-9_/]{2,40}/g) || []).map((t) => t.replace(/^\/+$/, '')).filter(Boolean));
 }
 
+/** Names as a list writes them: SAP allows more characters in a TCode than nameTokens knows (ZX-01). */
+const listedNames = (text) => new Set(text.toUpperCase().split(/[\s,;|"'[\]]+/).filter(Boolean));
+
 export function importUsage({ walk, text, kind = 'tcodes', system, months = 12, file, today = new Date().toISOString().slice(0, 10) }) {
   const type = kind === 'jobs' ? 'PROG' : 'TRAN';
   const members = [...new Set((walk.objects || []).filter((o) => o.type === type).map((o) => o.name.toUpperCase()))].sort();
   const tokens = nameTokens(text);
-  const result = Object.fromEntries(members.map((n) => [n, tokens.has(n)]));
+  const listed = listedNames(text);
+  const result = Object.fromEntries(members.map((n) => [n, tokens.has(n) || listed.has(n)]));
   const used = members.filter((n) => result[n]);
   // Z/Y names in the file that are not package members — shown so a wrong file or package is noticed
   const notInPackage = [...tokens].filter((t) => /^[ZY]/.test(t) && !result.hasOwnProperty(t)).sort();
@@ -56,6 +66,41 @@ export function importUsage({ walk, text, kind = 'tcodes', system, months = 12, 
   return { side, members: members.length, used, notInPackage };
 }
 
+const partNumber = (f) => Number(f.match(/-(\d+)\.(?:txt|json)$/)?.[1]);
+const partFiles = (dir, re) => readdirSync(dir).filter((f) => re.test(f)).sort((a, b) => partNumber(a) - partNumber(b));
+
+/** TCodes read on another system: used-<k>.txt per usage-names-<k>.txt; a part without its answer is an error */
+export function rfcUsage({ dir, destination, system, months = 12, coverage, today = new Date().toISOString().slice(0, 10) }) {
+  const asked = partFiles(dir, /^usage-names-\d+\.txt$/);
+  if (!asked.length) throw new Error('no usage-names-<k>.txt — run graph-step.mjs --step usage-names first');
+  const result = {};
+  for (const f of asked) {
+    const answer = join(dir, `used-${partNumber(f)}.txt`);
+    if (!existsSync(answer)) throw new Error(`${basename(answer)} is missing: the used names of ${f} (an empty file when none is used)`);
+    const used = listedNames(readFileSync(answer, 'utf8').replace(/^\uFEFF/, ''));
+    for (const n of JSON.parse(readFileSync(join(dir, f), 'utf8'))) result[n] = used.has(n);
+  }
+  return { months, coverage, result, source: { system, destination, importedAt: today, kind: 'rfc' } };
+}
+
+/** the answers of the connected system, one file per part: the shortest window of the parts counts */
+export function measuredUsage(answers, kind = 'tcodes') {
+  if (!answers.length) throw new Error(`no ${kind} answers to import`);
+  const bad = answers.find((a) => a?.success === false || a?.usage_known === false || !a?.result);
+  if (bad) throw new Error(`usage unknown: ${bad.message || 'no result in the answer'}`);
+  const side = { months: answers[0].months, result: Object.assign({}, ...answers.map((a) => a.result)) };
+  if (kind === 'jobs') return { ...side, complete: answers.every((a) => a.complete === true), oldest: answers.map((a) => String(a.oldest || '')).sort().pop() };
+  return { ...side, coverage: Math.min(...answers.map((a) => Number(a.coverage) || 0)) };
+}
+
+/** puts one side into usage.json, the other side stays */
+function saveSide(dir, kind, side, system, today = new Date().toISOString().slice(0, 10)) {
+  const path = join(dir, 'usage.json');
+  const prev = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+  writeFileSync(path, `${JSON.stringify({ ...prev, ...(system ? { system } : {}), measuredAt: today, [kind]: { measuredAt: today, ...side } }, null, 1)}\n`);
+  console.log(JSON.stringify({ kind, members: Object.keys(side.result).length, used: Object.values(side.result).filter((v) => v === true).length, usageJson: path }));
+}
+
 function parseArgs(argv) {
   const a = {};
   for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) a[argv[i].slice(2)] = argv[i + 1]?.startsWith('--') ? true : argv[++i];
@@ -64,6 +109,17 @@ function parseArgs(argv) {
 
 function main() {
   const a = parseArgs(process.argv.slice(2));
+  if (a.dir && a.measured) {
+    const kind = a.kind === 'jobs' ? 'jobs' : 'tcodes';
+    const from = resolve(a.measured);
+    const answers = partFiles(from, new RegExp(`^usage-${kind}-\\d+\\.json$`)).map((f) => JSON.parse(readFileSync(join(from, f), 'utf8')));
+    return saveSide(resolve(a.dir), kind, measuredUsage(answers, kind), a.system);
+  }
+  if (a.dir && a.rfc) {
+    const coverage = Number(a.coverage), months = Number(a.months || 12);
+    if (!a.system || a.rfc === true || !Number.isInteger(coverage) || coverage < 0 || !Number.isInteger(months) || months < 1 || months > 36) throw new Error('--rfc needs <DESTINATION>, --system <SID> and --coverage <months with data, from the answers>');
+    return saveSide(resolve(a.dir), 'tcodes', rfcUsage({ dir: resolve(a.dir), destination: a.rfc, system: a.system, months, coverage })); // usage.json's own `system` stays the connected one
+  }
   if (!a.dir || !a.file || !a.system)
     throw new Error('usage: import-usage.mjs --dir <inventory dir> --file <export> --system <SID> [--months 12] [--kind tcodes|jobs]');
   const kind = a.kind === 'jobs' ? 'jobs' : 'tcodes';

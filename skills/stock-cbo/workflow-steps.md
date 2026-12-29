@@ -1,13 +1,13 @@
 # Stock CBO — Workflow Steps
 
-Referenced by `SKILL.md`. The orchestration is **3 main-thread Socratic steps** (Step 1 / 1.5 / 2) followed by **one delegated dispatch to `sap-stocker`** (Step 3–7) and a **main-thread hand-off summary** (Step 8).
+Referenced by `SKILL.md`; the steps for **one** package. Several packages → [`multi-package.md`](multi-package.md), which runs Step 3–7 per package and replaces the intake and the hand-off. The orchestration is **3 main-thread Socratic steps** (Step 1 / 1.5 / 2) followed by the **scripted walk, the scouts and one delegated `sap-stocker` finalize** (Step 3–7) and a **main-thread hand-off summary** (Step 8).
 
 ## Main-thread Socratic intake
 
 **Step 1 — Ask for the CBO package name** (exactly one question)
-> "Which CBO package do you want to analyze? (e.g., `ZSD_MAIN`, `ZMM_CORE`). If you only know a prefix like `ZSD*`, tell me the prefix and I will search for packages."
+> "Which CBO package do you want to analyze? (e.g., `ZSD_MAIN`, `ZMM_CORE`). Several are fine too: a list, a prefix like `ZSD*`, one or more modules (`Module: SD, MM`), or `ALL` for every customer package."
 
-- If the user gives a prefix pattern: call `SearchObject(object_type='DEVC', object_name=<prefix>)` and list matches, then re-ask.
+- A list, a prefix, modules or `ALL` → continue with [`multi-package.md`](multi-package.md).
 - Verify the final package with `GetPackage(<name>)`. If it does not exist, report and stop.
 
 **Step 1.5 — Ask about flagship programs in this package** (exactly one question, optional)
@@ -19,29 +19,29 @@ Referenced by `SKILL.md`. The orchestration is **3 main-thread Socratic steps** 
 - **Why this step exists**: CBO objects referenced by user-marked flagship programs carry stronger business signal than pure internal reference count. In the stocker's scoring pass they receive a `key_boost = len(used_by_key_programs) * 10` so they surface at the top of the inventory.
 
 **Step 2 — Ask which module this package belongs to** (exactly one question, constrained list)
-> "Which SAP module does this package belong to? Pick one of: SD / MM / PP / PM / QM / WM / TM / TR / FI / CO / HCM / BW / PS / Ariba."
+> "Which SAP module does this package belong to? Pick one of: SD / MM / PP / PM / QM / WM / TM / TR / FI / CO / HCM / BW / PS / Ariba — or COMMON, when every module uses it."
 
-- Valid values = folder list under `configs/`. Reject anything else and re-ask.
-- Normalize to uppercase (e.g., `sd` → `SD`) and verify `configs/<MODULE>/` exists.
+- Valid values = folder list under `configs/`, plus `COMMON` ([`../../common/common-packages.md`](../../common/common-packages.md); it has no `configs/` folder). Reject anything else and re-ask.
+- Normalize to uppercase (e.g., `sd` → `SD`) and verify `configs/<MODULE>/` exists (not for `COMMON`).
 
 ## Delegated stocking (walk → Haiku scout fan-out → finalize)
 
-**Step 3–7 — Stocker walk, checker scouts, stocker finalize** — full dispatch spec in [`stocker-fanout.md`](stocker-fanout.md):
+**Step 3–7 — Scripted walk, checker scouts, stocker finalize** — full dispatch spec in [`stocker-fanout.md`](stocker-fanout.md):
 
-1. `sap-stocker` `MODE: walk` → `walk.json` + `WALKED objects=<n> batches=<b>`.
+1. Walk (main thread, scripts only) → `walk.json` + `WALKED objects=<n> batches=<b>`.
 2. `objects ≥ 30` → `sap-checker` × `b` (`MODE: scout`, one batch each, ONE message) → main writes `scout-facts.md`. Smaller packages skip this step.
 3. Step G (main + Haiku `sap-checker` source fetch) → `graph.json` + on ECC `usage-result.json` — spec [`graph-usage.md`](graph-usage.md).
 4. `sap-stocker` `MODE: finalize` → steps 3–8 from the facts file and the graph → the standard success block.
 
-Across the walk and finalize dispatches the stocker executes the full inventory pass — consult `agents/sap-stocker.md` § Investigation_Protocol and § Success_Criteria for the authoritative spec. Summary of what happens inside:
+The walk scripts and the stocker's finalize dispatch together make the full inventory pass — consult `agents/sap-stocker.md` § Investigation_Protocol and § Success_Criteria for the authoritative spec. Summary of what happens inside:
 
-- **Walk** (`GetPackageContents` + `GetPackageTree`): TABL / STRU / TTYP / DTEL / DOMA / VIEW / CLAS / INTF / FUGR / PROG (+ DDLS / BDEF / SRVB on S/4).
+- **Walk** (`GetPackageContents` through `sap-batch.mjs`, then `build-walk.mjs`): every object of the package, all types.
 - **Reference graph** (`GetWhereUsed` per object, filtered to in-package callers): `ref_count`, `used_by_key_programs`, `key_boost`, `score`.
-- **Frequently-used tier**: package-size thresholds (small <30 ≥2 · medium 30–150 ≥3 · large >150 ≥5); flagship-referenced → always pinned.
+- **Frequently-used tier**: package-size thresholds (small <30 ≥2 · medium 30–150 ≥3 · large >150 ≥5); flagship-referenced → always pinned. Generated proxy objects (`generated` in `walk.json`) are never in it, pinned or not.
 - **Business purpose inference** (DDIC signals): role classification — `header / line / log / mapping / classification / config / util / service / event / dto` — plus 1–2 sentence purpose.
 - **Cross-module gap** (read `SAP_ACTIVE_MODULES` from `sap.env`/`config.json`): per `common/active-modules.md` matrix, flag expected-but-missing integration fields (e.g., MM CBO without `PS_POSID` when PS is active) → `inventory.json → crossModuleGaps[]`.
 - **Sensitive-name check** against `exceptions/custom-patterns.md` (PII / HR / CUST / BANK / PRICE / ...). Never calls `GetTableContents`; `GetSqlQuery` only for the Step G3a DD* reads ([`graph-usage.md`](graph-usage.md)).
-- **Persist** `.sc4sap/cbo/<MODULE>/<PACKAGE>/{index.md, inventory.json}` (+ optional `raw-walk.md` if the package has <200 objects).
+- **Persist** `.sc4sap/cbo/<MODULE>/<PACKAGE>/{index.md, inventory.json}` (+ optional `raw-walk.md` if the package has <200 objects); a namespace package `/ABC/X` has the folder `ABC~X`.
 
 `inventory.json` schema example (authoritative — also referenced by `create-program`, `create-object`):
 ```json
@@ -116,6 +116,10 @@ Required sections (15–25 lines, markdown):
 5. **▶ Next step hint** — one line pointing to which downstream skill to run next (create-program / create-object / program-to-spec).
 
 Be concrete: prefer "ZFM_CALC_SD_MARGIN — calculates gross margin per sales order line; call from any billing-related new program" over generic "utility FM".
+
+### Overview (both branches)
+
+Only when `cbo/index.md` exists under the active artifact base (an earlier run over several packages wrote it): refresh it with `node "<PLUGIN_ROOT>/scripts/graph/cbo-run.mjs" overview`. No question, no output line.
 
 ### HTML view (both branches, optional)
 

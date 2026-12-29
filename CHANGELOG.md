@@ -5,6 +5,57 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [1.3.13] — 2026-12-29
+
+### Changed
+
+- **Generated proxy objects are not ranked:** `stock-cbo` leaves the structures, table types, classes and data elements SAP generated for ABAP proxies out of the frequently used objects. `build-walk.mjs` marks them by their SAP text (`"generated": "proxy"`); lists made before are built again.
+
+## [1.3.12] — 2026-12-28
+
+### Added
+
+- **Step G in one call:** `scripts/graph/graph-step.mjs` runs the source, include, TCode, DDIC, build and customer-append steps of a package, three readers at a time, with `--resume`. The skill no longer needs loops or shell functions, which the evidence guard refuses; the commands of the customer-append step were missing.
+- **`scripts/lib/json-peek.mjs`:** keys, counts per type and first entries of a large inventory file, for `.sc4sap/…/cbo` files only.
+- **Usage in parts by script:** `graph-step.mjs --step usage-local | jobs-local | usage-names`, `import-usage.mjs --rfc | --measured`. A missing part is an error, its members never look unused.
+
+### Changed
+
+- **Reads of another system are asked:** calls that name an SM59 destination, and `GetTcodeUsage` without one (it may go to the destination of the profile), are no longer auto-approved by the permission hook and are refused by `sap-batch.mjs`. `"destination": "LOCAL"` keeps `GetTcodeUsage` on the connected system.
+
+### Fixed
+
+- **Include members typed `INCL`:** a member list with `INCL` instead of `PROG/I` lost its user-exit includes (not fetched, not in the graph, no short texts).
+- **Usage caveat:** usage read over RFC was called "user-submitted list".
+- **Usage import:** a TCode with a character such as `-` in its name always counted as not used.
+
+## [1.3.11] — 2026-12-28
+
+### Added
+
+- **Common packages in the CBO inventory:** a package every module uses is stocked once under the module `COMMON` (`common/common-packages.md`). `create-program`, `create-object`, `program-to-spec` and `program-to-manual` read it besides the inventory of their own module, and prefer a fitting common object. Its objects are ranked by their users in the other stocked packages (`cbo-common.mjs usage`); a run over several packages takes `COMMON` last.
+
+## [1.3.10] — 2026-12-28
+
+### Changed
+
+- **stock-cbo package list by script:** SAP's own listing goes to a file and `build-walk.mjs` makes `walk.json` from it, with one rule set for every package (all object types, includes as `PROG/I`, subpackages named and left out unless asked). No agent collects or retypes the list. TCode mapping (`tcodes.json`) is built the same way. A `walk.json` of an earlier version is rebuilt, not reused.
+- **Evidence guard, result folders:** plain commands on a project's own `.sc4sap/work`, `program` and `cbo` folders (read, search, copy without `-r`, plugin scripts) are no longer taken for reads of the sc4sap home. Profiles, keys and evidence files stay refused.
+- **A refusal is not worked around:** every refusal of the guard and the session rules say to use the named way or to stop and tell the user.
+
+### Fixed
+
+- **Evidence guard, failing check:** a command with a character class such as `[\x{AC00}-\x{D7AF}]` made the check crash, which let the call pass. The pattern is handled, and a check that fails now refuses the call.
+- **Evidence guard, quoted SQL:** an escaped quote (`'\''`) in a `--args` text with `LIKE 'Z%…%'` was read as the root folder and refused.
+- Every command written in the skill, agent and rule documents is now tested against the guard.
+
+## [1.3.9] — 2026-12-28
+
+### Added
+
+- **stock-cbo over several packages:** a list, a prefix (`ZSD*`), all packages of one or more modules (`Module: SD, MM` without a package) or `ALL`. Customer packages only, local ones left out. The module of each package comes from its existing inventory folder or its application component; the undecided ones are asked in one table. One gate before the walk, inventories of at most 7 days are reused, a failed package does not stop the run, a stopped run resumes, and `cbo/index.md` gives the overview. New script `scripts/graph/cbo-run.mjs` (no SAP calls). A single package works as before.
+- **Namespace packages in the CBO inventory:** `/ABC/X` is stored in the folder `ABC~X` (was nested folders); stock-cbo and the relation map use the same rule, older nested folders are still read. On a command line such names are written `ABC~X` (also `ABC~%`, `ZP=ABC~X`), because Git Bash turns a leading `/` into a Windows path; a rewritten path is refused with the right form.
+
 ## [1.3.8] — 2026-12-24
 
 ### Changed

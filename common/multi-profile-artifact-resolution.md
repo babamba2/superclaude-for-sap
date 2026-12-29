@@ -22,6 +22,10 @@ Legacy (no active-profile.txt): writes go to `<project>/.sc4sap/<category>/<rest
 
 Cross-view reads let a QA-active session open a Dev-produced spec without copying it. The annotation is important: the skill must NEVER silently write back to a file it found through cross-view — that would corrupt the source profile. Treat cross-view reads as immutable.
 
+## Package folder names
+
+`<PACKAGE>` in a path `cbo/<MODULE>/<PACKAGE>/` is the package name in upper case; a namespace package holds slashes, so `/ABC/X` is the folder `ABC~X` (used-TCode graph: `ABC~X.used`; relation map: `ABC~X-relation-map-<lang>.html`). This holds for every skill that writes or reads such a folder; scripts take it from `scripts/lib/cbo-folder.mjs`. Inside the JSON files the package keeps its real name. **On a command line** a namespace name (package or object) is written the same way — `--packages "ABC~X, ABC~%"`, `object TABL:ABC~T` — because Git Bash turns an argument starting with `/` into a Windows path; the scripts convert it back. Not there → also look at the older nested form `<MODULE>/ABC/X/` (read only, never written).
+
 ## Target object not on the active system
 
 The SAP object a skill works on (program, FM, package, table, form) is looked up on the **active profile's system only**.
@@ -66,7 +70,7 @@ Skills that read or produce project-local artifacts must adopt this pattern:
 - `/sc4sap:create-program` — writes `program/<name>/{platform,interview,spec,plan,report,...}.md`
 - `/sc4sap:program-to-spec` — reads existing programs, writes spec.md / spec.xlsx
 - `/sc4sap:analyze-code` — writes review report
-- `/sc4sap:stock-cbo` — writes `cbo/<MODULE>/<PACKAGE>/{index,inventory}.md`
+- `/sc4sap:stock-cbo` — writes `cbo/<MODULE>/<PACKAGE>/{index.md,inventory.json}`; runs over several packages also `cbo/index.md` (overview) + `cbo/_run/` (run state)
 - `/sc4sap:cbo-relation-map` — reads `cbo/<MODULE>/<PACKAGE>/graph.json` (active profile only), writes `<PACKAGE>-relation-map-{ko,en}.html` next to it
 - `/sc4sap:compare-programs` — writes `comparisons/<NAME>-v<n>-<lang>.html` + `.md` source + `<NAME>-<lang>.history.json` + `_img/` / `_assets/` screen pictures
 - `/sc4sap:config-to-document` — writes `config-docs/<MODULE>/<MODULE>-config-v<n>-<lang>.html` + `snapshot.json` + `_cache.json` (read cache) + `notes/` (consultant notes, review)

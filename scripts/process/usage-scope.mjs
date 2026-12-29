@@ -22,6 +22,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cliNames } from '../lib/cbo-folder.mjs';
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const words = (text) => String(text || '').split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
@@ -109,7 +110,7 @@ if (process.argv[1] && resolve(process.argv[1]) === thisFile) {
       used: getAll('--used').flatMap(f => words(readFileSync(f, 'utf8'))),
       tran: get('--tran') && existsSync(get('--tran')) ? readJson(get('--tran')) : [],
       jobs: get('--jobs') ? words(readFileSync(get('--jobs'), 'utf8')) : [],
-      packages: words(get('--packages')),
+      packages: words(cliNames(get('--packages'), '--packages')),
       module: String(get('--module') || '').toUpperCase(),
       months: Number(get('--months') || 12),
       coverage: get('--coverage') != null ? Number(get('--coverage')) : null,

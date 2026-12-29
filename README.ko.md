@@ -68,7 +68,7 @@ ECC와 S/4HANA On-Premise에서 써요. 현재 버전은 1.3.0이에요.
 | `/sc4sap:module-to-process` | 모듈 프로세스 맵이에요. 실제로 쓰는 TCode만 보고 L1~L4로 정리해요. |
 | `/sc4sap:uat-scenarios` | UAT·통합 테스트 시나리오예요. 회차별 결과를 관리하고 Excel로 내보내요. |
 | `/sc4sap:cbo-relation-map` | CBO 객체가 어떻게 이어지는지 그린 관계도예요. 테이블을 바꾸면 어디에 영향이 가는지도 봐요. |
-| `/sc4sap:stock-cbo` | CBO 패키지 목록이에요. 새 프로그램을 만들 때 이미 있는 Z 객체를 먼저 쓰게 해요. |
+| `/sc4sap:stock-cbo` | CBO 오브젝트 목록이에요. 패키지 하나, 여러 개, 모듈 단위, 전체를 모을 수 있어요. 새 프로그램을 만들 때 이미 있는 Z 객체를 먼저 쓰게 해요. |
 
 ### PM / PMO
 

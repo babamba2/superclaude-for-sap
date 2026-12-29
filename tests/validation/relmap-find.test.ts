@@ -41,6 +41,58 @@ put('kb/cbo/CO/ZDUP', graphOf('ZDUP', { module: 'CO' }));
 
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
+describe('relmap find: namespace packages', () => {
+  const base = join(tmp, 'ns', 'cbo');
+  put('ns/cbo/SD/ABC~X', graphOf('/ABC/X'));
+  put('ns/cbo/SD/ABC~X.used', graphOf('/ABC/X'));
+  put('ns/cbo/SD/ABC/X', graphOf('/ABC/X')); // nested, before the folder rule
+  put('ns/cbo/SD/ABC~Y', graphOf('')); // no name inside: taken from the folder
+  put('ns/cbo/SD/ABC/OLD', graphOf('/ABC/OLD'));
+  it('finds them in the folder ABC~X, prefers it over the nested one, still reads the nested one', () => {
+    const r: any = findGraphs({ bases: [base], packages: '/ABC/*', now: NOW });
+    expect(r.ambiguous).toEqual([]);
+    expect(r.dirs.map((d: string) => d.slice(base.length + 1).replace(/\\/g, '/')).sort()).toEqual(['SD/ABC/OLD', 'SD/ABC~X', 'SD/ABC~X.used', 'SD/ABC~Y']);
+    expect(r.graphs.every((g: any) => !g.moduleWide)).toBe(true);
+  });
+  it('takes ABC~X on the command line; a rewritten path is refused with the right form', () => {
+    const find = (p: string) => spawnSync(process.execPath, [CLI, 'find', '--base', base, '--packages', p], { encoding: 'utf8' });
+    expect(JSON.parse(find('ABC~X, ABC~OL%').stdout).graphs.map((g: any) => g.package).sort()).toEqual(['/ABC/OLD', '/ABC/X', '/ABC/X', '/ABC/X']);
+    const bad = find('C:/Program Files/Git/ABC/X');
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toMatch(/--packages.*ABC~X/s);
+  });
+  it('a graph over several namespace packages stays one file name', () => {
+    put('ns2/PQ', graphOf('/ABC/P+/ABC/Q.used'));
+    const r = spawnSync(process.execPath, [CLI, '--dir', join(tmp, 'ns2', 'PQ'), '--lang', 'en'], { encoding: 'utf8' });
+    expect(JSON.parse(r.stdout).page.replace(/\\/g, '/')).toMatch(/ns2\/PQ\/ABC~P\+ABC~Q\.used-relation-map-en\.html$/i);
+  });
+  it('the other graph commands take the same form', () => {
+    const run = (file: string, ...a: string[]) => spawnSync(process.execPath, [join(ROOT, 'scripts', file), ...a], { encoding: 'utf8' });
+    const g = graphOf('/ABC/X');
+    g.nodes.push({ id: 'TABL:/ABC/T', type: 'TABL', name: '/ABC/T', scope: 'member' });
+    put('ns3/cbo/SD/ABC~X', g);
+    const b = join(tmp, 'ns3', 'cbo');
+    expect(run('graph/cbo-lookup.mjs', '--base', b, 'object', 'ABC~T').stdout).toContain('TABL:/ABC/T');
+    expect(run('graph/cbo-lookup.mjs', '--base', b, 'object', 'C:/Program Files/Git/ABC/T').stderr).toContain('ABC~T');
+    expect(run('graph/graph-query.mjs', join(b, 'SD', 'ABC~X', 'graph.json'), 'callers', 'TABL:ABC~T').stdout).toContain('/ABC/T');
+    expect(run('graph/graph-query.mjs', join(b, 'SD', 'ABC~X', 'graph.json'), 'callers', 'C:/Program Files/Git/ABC/T').stderr).toContain('ABC~T');
+    writeFileSync(join(tmp, 'all.json'), JSON.stringify([{ name: '/ABC/TC', packageName: '/ABC/X' }]));
+    writeFileSync(join(tmp, 'used.txt'), '/ABC/TC');
+    const scope = (p: string) => run('process/usage-scope.mjs', '--all', join(tmp, 'all.json'), '--used', join(tmp, 'used.txt'), '--packages', p, '--module', 'SD', '--out-dir', join(tmp, 'us'));
+    expect(scope('ABC~X').status).toBe(0);
+    expect(JSON.parse(readFileSync(join(tmp, 'us', 'walk.json'), 'utf8')).packages).toEqual(['/ABC/X']);
+    expect(scope('C:/Program Files/Git/ABC/X').stderr).toContain('ABC~X');
+  });
+  it('names the page after the folder', () => {
+    const run = (...dirs: string[]) => {
+      const r = spawnSync(process.execPath, [CLI, ...dirs.flatMap((d) => ['--dir', join(base, 'SD', d)]), '--lang', 'en'], { encoding: 'utf8' });
+      return JSON.parse(r.stdout).page.replace(/\\/g, '/');
+    };
+    expect(run('ABC~X')).toMatch(/SD\/ABC~X\/ABC~X-relation-map-en\.html$/);
+    expect(run('ABC~X', 'ABC/OLD')).toMatch(/SD\/_relmap\/ABC~X\+ABC~OLD-relation-map-en\.html$/);
+  });
+});
+
 describe('relmap find', () => {
   it('package patterns with * prefixes', () => {
     const p = packagePatterns('zmm*, ZSD_CBO');

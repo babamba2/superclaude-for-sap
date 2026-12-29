@@ -20,6 +20,8 @@ node "<PLUGIN_ROOT>/scripts/graph/cbo-lookup.mjs" --base "<CBO_BASE>" --system "
 node "<PLUGIN_ROOT>/scripts/graph/cbo-lookup.mjs" --base "<CBO_BASE>" --system "<alias>,<SID>" impact <NAME|TYPE:NAME> --md
 ```
 
+A namespace name `/ABC/T` is written `ABC~T` (`TABL:ABC~T`, `ABC~T-FIELD`): Git Bash turns a leading `/` into a Windows path.
+
 | Command | Answers |
 |---|---|
 | `object` | description, usage (direct / indirect / unused / no-evidence), callers, what it calls (customer first), tables it changes (C / U / D ops) and reads, DDIC relations, the TCodes and jobs that reach it |

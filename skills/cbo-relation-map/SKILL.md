@@ -34,7 +34,7 @@ Settled with the user (2026-11-06) — do not ask again:
 |---|---|
 | Input | The `graph.json` of `/sc4sap:stock-cbo` (Step G), plus its side files when present: `walk.json` / `inventory.json` (descriptions), `usage-result.json` (used / unused), `ddic-reads.json` (standard check tables, object short texts), `ddic-texts.json` (short texts of a text refresh), `fields.json` (field-level CRUD, written by `build-package-graph` when DD03L was read). Missing graph → collect it per [`collect.md`](collect.md); a graph without short texts → text refresh, [`collect.md`](collect.md) § C |
 | Descriptions | The SAP short text (SE11 / SE38 / SE93 / SE37 / SE80 description; English first, else the logon language) wins over the inventory text. Placeholders (`-`, `No DDIC description available`) are dropped; a TCode whose text only names its program takes that program's description. Every related object in the side panel shows its description |
-| Collection | Scope **whole package** or **used TCodes only** (productive ST03N). Standard = full `/sc4sap:stock-cbo`; eco = map-only collection (Haiku walk + Step G, no scouts, no finalize) |
+| Collection | Scope **whole package** or **used TCodes only** (productive ST03N). Standard = full `/sc4sap:stock-cbo`; eco = map-only collection (scripted walk + Step G, no scouts, no finalize) |
 | Objects | Customer objects only: in-package members and Z / Y / namespace objects outside the package. Standard and dynamic targets and their relations are never drawn; standard includes inside a Z function group (`LSVIM*`, …) neither. Standard **check tables** appear only as text in the side panel |
 | Includes | Folded into their program / function group by default (relations move to the owner, evidence keeps the include and line); `--includes keep` draws them |
 | Hubs | Ranked by business relations (everything except field typing); typing hubs are a separate list |
@@ -47,13 +47,13 @@ Settled with the user (2026-11-06) — do not ask again:
 </Decisions_Fixed>
 
 <Paths>
-`<AB>` = the active profile's artifact base ([`../../common/multi-profile-artifact-resolution.md`](../../common/multi-profile-artifact-resolution.md)). `<DIR>` = `<AB>/cbo/<MODULE>/<PACKAGE>` (whole package, the inventory folder), `<UDIR>` = `<AB>/cbo/<MODULE>/<PACKAGE>.used` (used TCodes only). One package → `<DIR or UDIR>/<PACKAGE>-relation-map-<lang>.html`; several → `<AB>/cbo/<MODULE>/_relmap/<A+B+…>-relation-map-<lang>.html`.
+`<AB>` = the active profile's artifact base ([`../../common/multi-profile-artifact-resolution.md`](../../common/multi-profile-artifact-resolution.md)). `<DIR>` = `<AB>/cbo/<MODULE>/<PACKAGE>` (whole package, the inventory folder; `/ABC/X` → `ABC~X`, in page names too), `<UDIR>` = `<AB>/cbo/<MODULE>/<PACKAGE>.used` (used TCodes only). One package → `<DIR or UDIR>/<PACKAGE>-relation-map-<lang>.html`; several → `<AB>/cbo/<MODULE>/_relmap/<A+B+…>-relation-map-<lang>.html`.
 Tool: `node "<PLUGIN_ROOT>/scripts/relmap/build-relation-map.mjs" find --base <dir> … --packages <list>` and `… --dir <dir> [--dir <dir2> …] --lang ko|en|ja [--snippets [--src <dir> …]] [--includes keep] [--sid <SID>] [--max-bytes <n>] [--out <file>]` — both offline; the header of that file lists every option.
 </Paths>
 
 <Workflow>
 **Step 0 — Intake.** From ARGUMENTS, plain words or one `Label: value` line each (web form):
-- `Packages: ZMM*, ZSD_CBO` — names or prefixes ending in `*` or `%` (`ZMM%` = `ZMM*`; write `%` on the command line where `*` is refused), comma-separated (required; ask once if none)
+- `Packages: ZMM*, ZSD_CBO` — names or prefixes ending in `*` or `%` (`ZMM%` = `ZMM*`; write `%` on the command line where `*` is refused, and a namespace package `/ABC/X` always as `ABC~X`: Git Bash turns a leading `/` into a Windows path), comma-separated (required; ask once if none)
 - `Scope: Use existing graph | Collect whole package | Collect used TCodes only` — default *Use existing graph*: never collect unasked. The two Collect values go to [`collect.md`](collect.md) § A / § B for those packages (reads SAP)
 - `Source lines: Yes | No` → `--snippets` (default Yes)
 - `Language: Korean | English | Japanese` → `--lang ko | en | ja` (default: the profile language; Korean page + English companion when nothing is named)

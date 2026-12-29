@@ -113,7 +113,7 @@
 ```
 
 ### `/sc4sap:stock-cbo`
-Z 패키지를 훑어 재사용 가능한 자산을 목록으로 만들고, 모듈 간 갭 분석을 해요.
+Z 패키지를 훑어 재사용 가능한 자산을 목록으로 만들고, 모듈 간 갭 분석을 해요. 한 번에 여러 패키지도 돼요. 목록(`ZSD_MAIN, ZMM_CORE`), 접두어(`ZSD*`), 모듈 전체(`Module: SD, MM`), 전체(`ALL`)로 지정해요. 패키지를 하나씩 차례로 처리하고, 멈춘 실행은 이어서 해요. 전체 현황은 `.sc4sap/cbo/index.md`에 있어요.
 ```
 /sc4sap:stock-cbo
 → "Scan ZSD_ORDER package for MM module reuse candidates"
@@ -525,7 +525,7 @@ ECC 7.40(BASIS 7.40, SAP_SYSTEM_TYPE=onprem, SAP_VERSION=ECC, ABAP_RELEASE=740)�
 |---|---|---|
 | SessionStart | `session-start.mjs`, `project-memory-session.mjs`, `legacy-migration-banner.mjs` | 플러그인 규칙과 skill-router 요약. `.sc4sap/project-memory.json`의 프로젝트 환경. 기존 단일 프로필 `sap.env`용 배너 |
 | Setup (`init`, `maintenance`) | `setup-init.mjs`, `setup-maintenance.mjs` | `claude --init-only` / `-p --init` 실행 때 `.sc4sap` 구조를 만들어요. `claude -p --maintenance` 실행 때 오래된 상태를 지우고 설정을 점검해요 |
-| PreToolUse (SAP 도구) | `permission-approver.mjs` | SAP MCP 호출을 자동 승인해서 파이프라인과 그 에이전트가 호출마다 묻지 않고 돌아가요. 행 데이터 읽기(`GetTableContents`, `GetRemoteTableContents`, `GetSqlQuery`)와 업무 액션(`PreviewBusinessAction`, `ExecuteBusinessAction`)은 예외로, 항상 확인을 물어요 하나만 예외예요. `stock-cbo` 방식의 DD* 리포지토리 메타데이터를 읽는 `GetSqlQuery`는 자동 승인돼요. |
+| PreToolUse (SAP 도구) | `permission-approver.mjs` | SAP MCP 호출을 자동 승인해서 파이프라인과 그 에이전트가 호출마다 묻지 않고 돌아가요. 행 데이터 읽기(`GetTableContents`, `GetRemoteTableContents`, `GetSqlQuery`, 다른 시스템의 `GetTcodeUsage`)와 업무 액션(`PreviewBusinessAction`, `ExecuteBusinessAction`)은 예외로, 항상 확인을 물어요 하나만 예외예요. `stock-cbo` 방식의 DD* 리포지토리 메타데이터를 읽는 `GetSqlQuery`는 자동 승인돼요. |
 | PreToolUse (행 읽기, 소스 쓰기) | `hooks/block-forbidden-tables.mjs` | 🔒 데이터 추출 차단 목록 (아래) — Create / Update로 작성한 테스트 코드와 CDS 뷰도 대상이에요. 행을 읽을 수 있는 경로이기 때문이에요 |
 | PreToolUse (행 읽기) | `program-test/pt-gate.mjs` | program-test 실행 중: 실행의 `mask` 없는 읽기와, 실행 자체 destination 밖의 운영 읽기를 거부해요 |
 | PreToolUse (행 읽기) | `hooks/sap-read-check.mjs` | 실패할 테이블 조회를 SAP에 보내기 전에 거부하고, 대신 보낼 호출을 알려 줘요 |

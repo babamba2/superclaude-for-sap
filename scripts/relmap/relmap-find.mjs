@@ -9,7 +9,7 @@
 //
 // Scope "used" (a used-TCode graph) when the folder name or the graph's package ends in .used / _USED, starts
 // with _USED_, or holds a "+"; else "package". Package names: graph.json packages / package, then
-// scope.json / walk.json beside it, then the folder name (_USED_<PKG> → PKG, A+B → A, B). A module-wide
+// scope.json / walk.json beside it, then the folder name (_USED_<PKG> → PKG, A+B → A, B, ABC~X → /ABC/X). A module-wide
 // used graph (package "_USED", no list) has no package names and matches nothing.
 //
 // Prints one JSON line: { ok, graphs: [{ package, packages, module, scope, dir, builtAt, sapVersion, nodes, edges,
@@ -19,6 +19,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { packageFolder, packageOfFolder } from '../lib/cbo-folder.mjs';
 
 const DDIC_RELATIONS = ['checks', 'searchHelp', 'rowType', 'basedOn', 'valueTable'];
 const DAY = 86_400_000;
@@ -38,7 +39,7 @@ export function packagesOf(dir, g) {
   const walk = readJson(join(dir, 'walk.json'));
   if (realPkg(cleanPkg(walk?.package))) return [cleanPkg(walk.package)];
   const f = basename(dir).replace(/\.used$/i, '').replace(/^_USED_/i, '').replace(/_USED$/i, '');
-  return [...new Set(f.split('+').map(cleanPkg).filter(realPkg))];
+  return [...new Set(f.split('+').map(packageOfFolder).filter(realPkg))];
 }
 
 /** "ZMM*, ZSD_CBO" → [{ text, re }] */
@@ -80,7 +81,7 @@ export function describeGraph(file, now = Date.now()) {
   if (Number.isFinite(built) && now - built > 30 * DAY) notes.push(`built ${String(g.builtAt).slice(0, 10)} — older than 30 days`);
   const packages = packagesOf(dir, g);
   // a module-wide used graph (_USED, <MODULE>_USED, _ALL): its folder does not name its packages
-  const named = basename(dir).replace(/\.used$/i, '').replace(/^_USED_/i, '').toUpperCase().split('+');
+  const named = basename(dir).replace(/\.used$/i, '').replace(/^_USED_/i, '').split('+').map(packageOfFolder);
   const moduleWide = scope === 'used' && !named.every((p) => packages.includes(p));
   return {
     package: (packages.length <= 3 ? packages.join('+') : `${basename(dir)} (${packages.length} packages)`) || cleanPkg(g.package) || basename(dir), packages,
@@ -124,7 +125,7 @@ export function findGraphs({ bases = [], packages = '', now = Date.now() }) {
     const [pkg, scope] = k.split('|');
     let chosen = list;
     if (chosen.length > 1) {
-      const exact = chosen.filter((g) => folderPkg(g) === pkg);
+      const exact = chosen.filter((g) => folderPkg(g) === packageFolder(pkg));
       if (exact.length) chosen = exact;
     }
     if (chosen.length > 1) {

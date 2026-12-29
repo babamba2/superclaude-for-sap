@@ -22,6 +22,7 @@ import path from 'path';
 import { pathToFileURL } from 'url';
 import { connect } from '../config/sap-reader.mjs';
 import { isDdMetadataQuery } from './dd-metadata-query.mjs';
+import { readsOtherSystem } from './other-system.mjs';
 
 function arg(name) {
   const i = process.argv.indexOf(`--${name}`);
@@ -76,13 +77,14 @@ export function isReadTool(t) {
 // Row reads stay with the permission flow (common/data-extraction-policy.md):
 // this runner never carries acknowledge_risk, never reads table contents, and
 // runs GetSqlQuery only in the DD* metadata shape the permission-approver hook
-// auto-approves (stock-cbo G3a).
+// auto-approves (stock-cbo G3a). A read of another system over an SM59 destination is asked too.
 const ROW_READ_TOOLS = new Set(['GetTableContents', 'GetRemoteTableContents']);
 
 export function refuseDataRead(call) {
   const args = call.args || {};
   if (JSON.stringify(args).includes('acknowledge_risk')) return 'acknowledge_risk is never sent by a batch';
   if (ROW_READ_TOOLS.has(call.tool)) return `${call.tool} reads rows — call it directly so the permission flow sees it`;
+  if (readsOtherSystem(call.tool, args)) return `${call.tool} on another system (production may be behind it) — call it directly so the user is asked; GetTcodeUsage with "destination": "LOCAL" reads the connected one`;
   if (call.tool === 'GetSqlQuery' && !isDdMetadataQuery(args)) {
     return 'GetSqlQuery only in the DD* metadata shape (output "file"); other statements go through the permission flow';
   }

@@ -18,17 +18,17 @@ Before the first dispatch: invoke `/sc4sap:trust-session` with `parent_skill=sc4
 
 Eco map-only collection:
 
-1. **Walk** — `sap-stocker`, `MODE: walk` as in [`../stock-cbo/stocker-fanout.md`](../stock-cbo/stocker-fanout.md) § Step A, dispatched with `model: "haiku"`, `effort: "low"`. A `walk.json` of the same package ≤ 7 days old → reuse it, no dispatch. `BLOCKED` → re-dispatch once on Sonnet (cost-mode § lever A escalation).
+1. **Walk** — the three script calls of [`../stock-cbo/stocker-fanout.md`](../stock-cbo/stocker-fanout.md) § Step A on the main thread (no agent), walk reuse as defined there.
 2. **Step G** — [`../stock-cbo/graph-usage.md`](../stock-cbo/graph-usage.md) G1 → G1b → G2 → G3a (G3b for its gaps) → G4 → G5 → G6 (customer appends of standard tables, for the Fields tab) for `<DIR>` = the walk's folder, unchanged. G1, G1b and G3a run as main-thread batch reads (no checker; graph-usage.md banner note — checkers only as the fallback, then G3a keeps the planned 60 statements per checker and G1 takes 20 objects per checker). Sources already in the MCP output folder (`<AB>/mcp-output/src/<name>.prog|.fugr/`) are not fetched again: G1 plan with `--skip-present "<AB>/mcp-output/src"`. G1 scope = `PROG/P` and `FUGR` only (walk `PROG/I` entries are includes, read through their owner; G1b fetches the ones no owner holds).
 3. Print `↳ collected <nodes> nodes · <edges> edges · sources <parsed>/<programs> · DDIC reads <ok>/<n>` and continue with SKILL.md Step 2.
 
 ## B. Used TCodes only
 
-`<UDIR>` = `<AB>/cbo/<MODULE>/<PACKAGE>.used`. Rebuilt on request or when its `usage.json → measuredAt` is older than 30 days; otherwise reused (`↳ used scope reused — measured <date>`).
+`<UDIR>` = `<AB>/cbo/<MODULE>/<PACKAGE>.used` (`/ABC/X` → `ABC~X.used`). Rebuilt on request or when its `usage.json → measuredAt` is older than 30 days; otherwise reused (`↳ used scope reused — measured <date>`).
 
 1. **Inputs, reused first** — `<AB>/cbo/<MODULE>/_USED/` of `/sc4sap:module-to-process` holds `tcodes-all.json`, `used-*.txt`, `tran.json` and `usage.json` for the whole module: when it is ≤ 30 days old and its `scope.json → packages` lists `<PACKAGE>`, take those files (no SAP call). A saved usage list `<AB>/usage/tcode-usage-<SID>-<date>.json` covers `used-1.txt` the same way. Otherwise collect them exactly as [`../module-to-process/workflow.md`](../module-to-process/workflow.md) § Step 2 items 1–5 (TCodes in scope, where to measure incl. the G4u question, usage, programs, batch programs), writing into `<UDIR>`.
 2. **Scope** (one Bash call):
-   `node "<PLUGIN_ROOT>/scripts/process/usage-scope.mjs" --all <tcodes-all.json> --used <used-1.txt> [--used …] --tran <tran.json> [--jobs <jobs.txt>] --packages <PACKAGE> --module <MODULE> --months 12 --coverage <c> --system <measured SID> --destination <RFC> --out-dir "<UDIR>"`
+   `node "<PLUGIN_ROOT>/scripts/process/usage-scope.mjs" --all <tcodes-all.json> --used <used-1.txt> [--used …] --tran <tran.json> [--jobs <jobs.txt>] --packages <PACKAGE, /ABC/X as ABC~X> --module <MODULE> --months 12 --coverage <c> --system <measured SID> --destination <RFC> --out-dir "<UDIR>"`
    Then set `<UDIR>/walk.json → package` to `<PACKAGE>` (usage-scope writes `_USED`), so the map labels the objects with their package.
 3. **Sources** — G1 of graph-usage.md (main-thread batch) for `<UDIR>/walk.json` with `--skip-present "<AB>/mcp-output/src"`. `calls` = 0 → all present, no SAP call. Fallback checkers (10 per `sap-checker`, ≤ 8 per message; eco: `model: "haiku"`, `effort: "low"`).
 4. **Build** — `node "<PLUGIN_ROOT>/scripts/graph/build-package-graph.mjs" --dir "<UDIR>" --src "<AB>/mcp-output/src" --system <SID> --sap-version <SAPV> [--fields-ddic "<AB>/cbo/<MODULE>/<PACKAGE>"]`. It writes `graph.json` and `usage-result.json` (used / unused per object). `--fields-ddic` (when the whole-package folder has `ddic-reads.json`) lends its DD03L and append reads, so `<UDIR>` also gets `fields.json` for the Fields tab.

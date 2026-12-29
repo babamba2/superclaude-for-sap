@@ -17,7 +17,7 @@
 // (repeatable) adds the DD03L reads and the DDIC members of another inventory folder — a used-TCode folder has
 // sources but no DD03L of its own, the whole-package folder has the DD03L.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadDdicReads, mergeDdic, parseDdicFacts } from './ddic-edges.mjs';
@@ -27,8 +27,15 @@ import { loadGraph, toMarkdown, usage } from './graph-query.mjs';
 
 const readJson = (p) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null);
 
-export function buildPackageGraph({ dir, src, system, sapVersion, builtAt, fieldsDdic = [] }) {
+/** walk.json; a list made elsewhere may type includes as INCL, which is PROG/I everywhere in here */
+const readWalk = (dir) => {
   const walk = readJson(join(dir, 'walk.json'));
+  if (walk) walk.objects = (walk.objects || []).map((o) => (/^INCL(?:\/|$)/i.test(String(o.type || '')) ? { ...o, type: 'PROG/I' } : o));
+  return walk;
+};
+
+export function buildPackageGraph({ dir, src, system, sapVersion, builtAt, fieldsDdic = [] }) {
+  const walk = readWalk(dir);
   if (!walk) throw new Error(`walk.json not found in ${dir}`);
   const { units, missing: noFolder } = loadMemberFolders(walk, src);
   // includes no fetched program pulls in (user-exit includes of SAP programs, leftovers): own unit, fetched in G1b
@@ -125,7 +132,7 @@ const includeNames = (text) => {
  * includes of SAP programs, leftovers — become objects of their own (PROG:<name>, the member node). Includes without
  * a file are returned as missing — the G1b fetch list.
  */
-export function loadOrphanIncludes(walk, src, units) {
+export function loadOrphanIncludes(walk, src, units, newerThan = 0) {
   const seen = new Set(units.map((u) => String(u.unit).toUpperCase()));
   const found = new Map();
   const missing = [];
@@ -137,7 +144,7 @@ export function loadOrphanIncludes(walk, src, units) {
     if (seen.has(name)) continue;
     seen.add(name);
     const file = includeFile(src, name);
-    if (existsSync(file)) found.set(name, file);
+    if (existsSync(file) && (!newerThan || statSync(file).mtimeMs >= newerThan)) found.set(name, file);
     else missing.push(name);
   }
   // owner = object of the unit holding INCLUDE <name>; nested found includes inherit the owner of their includer
@@ -164,11 +171,11 @@ export function loadOrphanIncludes(walk, src, units) {
   return out;
 }
 
-/** --orphans: the G1b fetch list, without building anything */
-export function listOrphanIncludes({ dir, src }) {
-  const walk = readJson(join(dir, 'walk.json'));
+/** --orphans: the G1b fetch list, without building anything; newerThan (ms) lists includes read before it again */
+export function listOrphanIncludes({ dir, src, newerThan = 0 }) {
+  const walk = readWalk(dir);
   if (!walk) throw new Error(`walk.json not found in ${dir}`);
-  const { units: read, missing } = loadOrphanIncludes(walk, src, loadMemberFolders(walk, src).units);
+  const { units: read, missing } = loadOrphanIncludes(walk, src, loadMemberFolders(walk, src).units, newerThan);
   return { orphans: missing, alreadyRead: read.length };
 }
 
@@ -184,8 +191,9 @@ function parseArgs(argv) {
     else if (k === '--built-at') a.builtAt = v();
     else if (k === '--fields-ddic') (a.fieldsDdic ||= []).push(resolve(v()));
     else if (k === '--orphans') a.orphans = true;
+    else if (k === '--newer-than') a.newerThan = Number(v()) || 0;
   }
-  if (!a.dir || !a.src) throw new Error('usage: build-package-graph.mjs --dir <inventory dir> --src <MCP output src dir> [--system S] [--sap-version ECC|S4] [--fields-ddic <inventory dir>] [--orphans]');
+  if (!a.dir || !a.src) throw new Error('usage: build-package-graph.mjs --dir <inventory dir> --src <MCP output src dir> [--system S] [--sap-version ECC|S4] [--fields-ddic <inventory dir>] [--orphans [--newer-than <ms>]]');
   return a;
 }
 

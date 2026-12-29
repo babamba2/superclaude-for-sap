@@ -2,9 +2,17 @@
 
 Runs between Step C (scouts) and Step D (finalize) of [`stocker-fanout.md`](stocker-fanout.md), for both callers (`stock-cbo`). It builds `graph.json` (who calls / includes / submits / reads / writes / types what, from source; how the DDIC objects relate — typing, check tables, search helps, value tables, row types, view bases — from DDIC) and, on ECC, `usage-result.json` (which members are actually used). Finalize then ranks from the graph instead of `GetWhereUsed`, which returns 404 on ECC.
 
-`<DIR>` = the inventory directory from the `WALKED` line. `<PLUGIN_ROOT>` = the folder that holds `skills/`, `scripts/`, `common/` (two levels above this skill's `SKILL.md`, or `$CLAUDE_PLUGIN_ROOT`); quote it in shell commands. `<SAPV>` = `ECC` or `S4` as in `stocker-fanout.md`.
+`<DIR>` = the inventory directory from the `WALKED` line (namespace package `/ABC/X` → `ABC~X`). `<PLUGIN_ROOT>` = the folder that holds `skills/`, `scripts/`, `common/` (two levels above this skill's `SKILL.md`, or `$CLAUDE_PLUGIN_ROOT`); quote it in shell commands. `<SAPV>` = `ECC` or `S4` as in `stocker-fanout.md`.
 
 Banner: `▶ phase=graph · agent=main · batch reads`. Every sub-step is mechanical — no judgment, so no Sonnet / Opus dispatch here. G1, G1b and G3a run as **batch reads on the main thread**: `scripts/graph/fetch-plan.mjs` writes the plan, `scripts/lib/sap-batch.mjs` runs it in one process (read tools only; DD-shaped `GetSqlQuery` only) and prints one line per call — `<id>⇥OK⇥<value>` or `<id>⇥ERROR⇥<message>`. Results stay on disk; never Read the sources or the SQL results. Batch fallback: when `sap-batch` fails as a whole (`sap-batch: <error>`, exit ≠ 0 — the bridge did not start), print `↳ batch reads unavailable: <error>` and run the same scope with `sc4sap:sap-checker` (`MODE: scout`, 10 objects per checker, at most 8 per message, one line per object `key="src" value="<folder>"` / `value="ERROR <message>"`, never read the source).
+
+## One call (stock-cbo; the way to run G1, G1b, G2, G3a, G5 and G6)
+
+```bash
+node "<PLUGIN_ROOT>/scripts/graph/graph-step.mjs" --dir "<DIR>" --sap-version <SAPV> --lang <SAP_LANGUAGE> --system <SAP system id>
+```
+
+It runs the plan, read, collect and build scripts of the sections below in order, three readers at a time, and prints one line per step and a JSON summary. More than about 100 PROG + FUGR members → start it with `run_in_background: true` and wait for its end. Stopped half way → the same command with `--resume` (sources read since that run began are kept). **Never write a loop, a shell function or a script of your own around these steps**: several packages = this one command per package. After it: G4, then `--step build` once more when G4 brought usage. `batch reads unavailable` → every step that reads would fail the same way: do G1 – G3a with the single commands below and the batch fallback above, then `--step build`. The sections below say what each part does and hold the single commands for the other callers.
 
 ## G1 — Fetch sources (main thread, batch)
 
@@ -31,7 +39,15 @@ node "<PLUGIN_ROOT>/scripts/lib/sap-batch.mjs" --plan "<DIR>/fetch-incl.json"
 
 ## G2 — TCodes (main thread)
 
-TRAN members → one `GetTransaction` call with `transaction_names: [...]` (batches of 100). Save the JSON result unchanged as `<DIR>/tcodes.json`. It maps report / dialog TCodes to their program and parameter TCodes (SM30) to their view. A failed call → write `[]` and add `TCode mapping unavailable: <message>` to the finalize prompt.
+TRAN members → the plan holds one `GetTransaction` call per 100 (`calls` = 0 → skip only the second command):
+
+```bash
+node "<PLUGIN_ROOT>/scripts/graph/fetch-plan.mjs" --tcodes "<DIR>/walk.json" --out "<DIR>/fetch-tcodes.json"
+node "<PLUGIN_ROOT>/scripts/lib/sap-batch.mjs" --plan "<DIR>/fetch-tcodes.json" --out "<DIR>/listing"
+node "<PLUGIN_ROOT>/scripts/graph/build-walk.mjs" --dir "<DIR>" --tcodes
+```
+
+The last one writes `<DIR>/tcodes.json`. It maps report / dialog TCodes to their program and parameter TCodes (SM30) to their view. A call with an `ERROR` line → its TCodes stay unmapped (the file is still written); add `TCode mapping unavailable: <message>` to the finalize prompt.
 
 ## G3 — DDIC relations
 
@@ -91,16 +107,17 @@ Main writes every `CHECKER … END` block unchanged to `<DIR>/ddic-facts.md` (ma
 
 `<SAPV>` = `ECC` and the tools exist:
 
-- `GetTcodeUsage` with every TRAN member (months 12) → the result as `tcodes`.
-- `GetJobUsage` with every PROG member (months 12) → the result as `jobs`.
+```bash
+node "<PLUGIN_ROOT>/scripts/graph/graph-step.mjs" --dir "<DIR>" --system <SAP system id> --step usage-local
+```
 
-Write `<DIR>/usage.json` = `{ "system": <SAP system id>, "measuredAt": <today>, "tcodes": …, "jobs": … }` (results unchanged). Either call fails → leave that key out. S/4 or neither tool available → no `usage.json`. The graph is still built, and finalize skips the usage section.
+It reads `GetTcodeUsage` (every TRAN member) and `GetJobUsage` (every PROG member), 12 months, on the **connected** system and writes `<DIR>/usage.json` = `{ "system", "measuredAt", "tcodes", "jobs" }`; a side with a failed part is left out. TCodes of another system (G4u) → `--step jobs-local` instead, for the jobs only. S/4 or neither tool available → no `usage.json`. The graph is still built, and finalize skips the usage section.
 
 ### G4u — Usage from another system (QA / PRD)
 
 A DEV profile (`config.json → tier` = `DEV`) measures developer tests, not business use. The destination is site-specific: every installation names its own — never assume one. Read `SAP_USAGE_RFCDEST` from the profile `sap.env`.
 
-- **Set** → G4 calls `GetTcodeUsage` with `destination: "<SAP_USAGE_RFCDEST>"` (passed explicitly, so a just-edited `sap.env` works without a restart). The result's `system` is the measured SID → write it as `tcodes.source = { system, destination, kind: "rfc" }`. `GetJobUsage` stays on the connected system — say so in the progress line. A call error (`RFC destination … failed`, missing authorization) → print it and fall through to the question below.
+- **Set** → `graph-step.mjs --dir "<DIR>" --step usage-names` writes the TCodes as `usage-names-<k>.txt` (320 each). Per file: Read it, call `GetTcodeUsage` **directly** with these `tcodes`, `months: 12` and `destination: "<SAP_USAGE_RFCDEST>"` (always named), and Write only the answer's `used` names to `<DIR>/used-<k>.txt` (empty file when none). The batch runner refuses these calls on purpose: production may be behind the destination and the user is asked. Then `import-usage.mjs --dir "<DIR>" --rfc <DESTINATION> --system <the answer's system> --coverage <the answer's coverage, the lowest one>` (in `<PLUGIN_ROOT>/scripts/graph/`). `GetJobUsage` stays on the connected system — say so in the progress line. A call error (`RFC destination … failed`, missing authorization) → print it and fall through to the question below.
 - **Not set** on a DEV profile → ask once (any SAP version — the file path works on S/4 too): `Read QA / PRD over RFC (Recommended)` / `Submit QA / PRD used TCodes (file)` / `Use <SAP system id> statistics` / `Skip usage`.
   - RFC → ask for the SM59 destination name (on the connected system, pointing to QA / PRD); prerequisites: the destination's user needs `S_RFC` for function groups `SWNC_COLLECTOR` + `SRFC` and workload read authorization (`S_TOOLS_EX`). Call once; success → offer to save it as `SAP_USAGE_RFCDEST` via `/sc4sap:sap-option` (one line, no auto-write).
   - File → the export recipe below.
@@ -134,14 +151,16 @@ Progress line after G5: `↳ G graph <nodes> nodes · <edges> edges · used <dir
 
 ## G6 — Customer appends of standard tables (G3a callers only, after G5)
 
-The Fields tab also lists the customer fields appended to the standard tables the package reads or writes (VBAK-ZZ…, CI_ includes). Two small DD03L rounds, same checker contract and hook approval as G3a; skip G6 when G1 parsed no source (no `reads` / `writes` in the graph) or `GetSqlQuery` is not allowed.
+The Fields tab also lists the customer fields appended to the standard tables the package reads or writes (VBAK-ZZ…, CI_ includes). Two small DD03L rounds, read as in G3a (batch, or the checkers as its fallback); skip G6 when G1 parsed no source (no `reads` / `writes` in the graph) or `GetSqlQuery` is not allowed.
 
 ```bash
 node "<PLUGIN_ROOT>/scripts/graph/ddic-queries.mjs" --dir "<DIR>" --sap-version <SAPV> --only appends --out "<DIR>/ddic-append-plan.json"
-# checkers on ddic-append-plan.json (MODE: dd-read) → then:
+node "<PLUGIN_ROOT>/scripts/graph/fetch-plan.mjs" --ddic "<DIR>/ddic-append-plan.json" --out "<DIR>/fetch-append.json"
+node "<PLUGIN_ROOT>/scripts/lib/sap-batch.mjs" --plan "<DIR>/fetch-append.json"
 node "<PLUGIN_ROOT>/scripts/graph/collect-ddic-reads.mjs" --dir "<DIR>" --sql-dir "<SQLDIR>" --plan ddic-append-plan.json --out ddic-appends.json
 node "<PLUGIN_ROOT>/scripts/graph/ddic-queries.mjs" --dir "<DIR>" --sap-version <SAPV> --only append-fields --out "<DIR>/ddic-append-fields-plan.json"
-# checkers on ddic-append-fields-plan.json → then:
+node "<PLUGIN_ROOT>/scripts/graph/fetch-plan.mjs" --ddic "<DIR>/ddic-append-fields-plan.json" --out "<DIR>/fetch-append-fields.json"
+node "<PLUGIN_ROOT>/scripts/lib/sap-batch.mjs" --plan "<DIR>/fetch-append-fields.json"
 node "<PLUGIN_ROOT>/scripts/graph/collect-ddic-reads.mjs" --dir "<DIR>" --sql-dir "<SQLDIR>" --plan ddic-append-fields-plan.json --out ddic-append-fields.json
 ```
 
@@ -155,4 +174,4 @@ Spec: [`../../agents/sap-stocker.md`](../../agents/sap-stocker.md) § Dispatch_M
 - `inventory.json → objects[].usage` = `direct` / `indirect` / `unused` / `no-evidence` from `usage-result.json`. `inventory.json → usage` = `{ window, counts, caveats }`.
 - `index.md` gets a **Usage** section: counts, the window caveats verbatim, and direct + unused lists. `no-evidence` is never called unused.
 
-Resume: `tcodes.json` / `ddic-reads.json` + `ddic-facts.md` / `usage.json` in `<DIR>` that are ≤ 7 days old are reused (skip G2 / G3 / G4). G5 always reruns — it takes seconds.
+Resume: `tcodes.json` / `ddic-reads.json` + `ddic-facts.md` / `usage.json` in `<DIR>` that are ≤ 7 days old **and newer than `walk.json`** are reused (skip G2 / G3 / G4). G5 always reruns — it takes seconds.

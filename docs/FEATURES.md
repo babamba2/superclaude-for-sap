@@ -113,7 +113,7 @@ Flow (Phase 0–8):
 ```
 
 ### `/sc4sap:stock-cbo`
-Walks a Z-package, catalogs reusable assets, runs cross-module gap analysis.
+Walks a Z-package, catalogs reusable assets, runs cross-module gap analysis. Several packages in one run: a list (`ZSD_MAIN, ZMM_CORE`), a prefix (`ZSD*`), all packages of some modules (`Module: SD, MM`) or `ALL`. They run one after the other; a stopped run resumes, and `.sc4sap/cbo/index.md` gives the overview.
 ```
 /sc4sap:stock-cbo
 → "Scan ZSD_ORDER package for MM module reuse candidates"
@@ -525,7 +525,7 @@ Registered in `hooks/hooks.json`:
 |---|---|---|
 | SessionStart | `session-start.mjs`, `project-memory-session.mjs`, `legacy-migration-banner.mjs` | Plugin rules and the skill-router digest; project environment from `.sc4sap/project-memory.json`; banner for a legacy single-profile `sap.env` |
 | Setup (`init`, `maintenance`) | `setup-init.mjs`, `setup-maintenance.mjs` | `claude --init-only` / `-p --init` creates the `.sc4sap` structure; `claude -p --maintenance` clears stale state and checks configs |
-| PreToolUse (SAP tools) | `permission-approver.mjs` | Auto-approves SAP MCP calls so pipelines and their agents run without per-call prompts — except row-data reads (`GetTableContents`, `GetRemoteTableContents`, `GetSqlQuery`) and business actions (`PreviewBusinessAction`, `ExecuteBusinessAction`), which always keep their prompt One narrow exception: a `GetSqlQuery` that reads DD* repository metadata in the shape `stock-cbo` uses is auto-approved. |
+| PreToolUse (SAP tools) | `permission-approver.mjs` | Auto-approves SAP MCP calls so pipelines and their agents run without per-call prompts — except row-data reads (`GetTableContents`, `GetRemoteTableContents`, `GetSqlQuery`, `GetTcodeUsage` of another system) and business actions (`PreviewBusinessAction`, `ExecuteBusinessAction`), which always keep their prompt One narrow exception: a `GetSqlQuery` that reads DD* repository metadata in the shape `stock-cbo` uses is auto-approved. |
 | PreToolUse (row reads, source writes) | `hooks/block-forbidden-tables.mjs` | 🔒 Data extraction blocklist (below) — also for test code and CDS views written through Create / Update, the channels that could read rows |
 | PreToolUse (row reads) | `program-test/pt-gate.mjs` | During a program-test run: denies a read without the run's `mask`, and production reads outside the run's own destination |
 | PreToolUse (row reads) | `hooks/sap-read-check.mjs` | Refuses table reads that fail before SAP is called and names the call to make instead |

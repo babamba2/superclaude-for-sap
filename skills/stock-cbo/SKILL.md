@@ -1,6 +1,6 @@
 ---
 name: stock-cbo
-description: Analyze a CBO (Customer Business Object) package — discover frequently-used Z tables / function modules / data elements / classes / structures / table types — and save a per-module / per-package reference file so later `program` / `program-to-spec` runs prefer existing CBO elements over new ones.
+description: Analyze CBO (Customer Business Object) packages — one package, a list, a prefix, all packages of one or more modules, or every customer package of the system — discover frequently-used Z tables / function modules / data elements / classes / structures / table types — and save a per-module / per-package reference file so later `program` / `program-to-spec` runs prefer existing CBO elements over new ones.
 model: inherit
 ---
 
@@ -8,11 +8,11 @@ model: inherit
 
 > **Offline profile** ([`common/offline-mode.md`](../../common/offline-mode.md)): blocked — reply with the stop line there and stop.
 
-Walks a CBO (Customer Business Object) package, inventories every project-built ABAP element (table, structure, data element, class, interface, function module, program, view, table type), detects which elements are **frequently reused inside the package**, infers each element's business purpose from its name/fields/descriptions, and persists the result to `.sc4sap/cbo/<MODULE>/<PACKAGE>/` for downstream skills (`program`, `program-to-spec`, `create-object`, `autopilot`) to consult before creating anything new.
+Walks a CBO (Customer Business Object) package — or several, one after the other — inventories every project-built ABAP element (table, structure, data element, class, interface, function module, program, view, table type), detects which elements are **frequently reused inside the package**, infers each element's business purpose from its name/fields/descriptions, and persists the result to `.sc4sap/cbo/<MODULE>/<PACKAGE>/` for downstream skills (`program`, `program-to-spec`, `create-object`, `autopilot`) to consult before creating anything new.
 
 
 <Purpose>
-Projects accumulate Z tables, Z data elements, Z function modules, and ZCL_ classes that encode domain logic. New development too often recreates near-duplicates because nobody has a compact inventory of what already exists. `stock-cbo` produces that inventory — once per package — and writes it to a file that later `sc4sap:` skills read automatically, so the next spec / program / object creation defaults to reusing proven CBO assets.
+Projects accumulate Z tables, Z data elements, Z function modules, and ZCL_ classes that encode domain logic. New development too often recreates near-duplicates because nobody has a compact inventory of what already exists. `stock-cbo` produces that inventory — per package, for one package or for as many as asked — and writes it to a file that later `sc4sap:` skills read automatically, so the next spec / program / object creation defaults to reusing proven CBO assets.
 </Purpose>
 
 <Response_Prefix>
@@ -26,9 +26,10 @@ Multi-phase skill. Before each `Agent(...)` dispatch, emit `▶ phase=<id> (<lab
 
 <Use_When>
 - Starting development on a module that already has a sizeable Z-package
+- Taking stock of several packages, whole modules (`Module: SD, MM`) or all customer packages (`ALL`) in one run
 - Onboarding onto an AMS / support engagement (need a map of custom assets)
 - Before `/sc4sap:create-program` or `/sc4sap:create-object` on a new spec — so reuse is evaluated
-- User says "analyze CBO", "analyze custom objects", "map Z package", "list frequently used customs", "CBO inventory"
+- User says "collect all CBO packages", "stock the SD and MM packages", "analyze CBO", "analyze custom objects", "map Z package", "list frequently used customs", "CBO inventory"
 </Use_When>
 
 <Do_Not_Use_When>
@@ -49,30 +50,43 @@ Invoke `/sc4sap:trust-session` with `parent_skill=sc4sap:stock-cbo` to pre-grant
 Full spec: see [`../trust-session/SKILL.md`](../trust-session/SKILL.md).
 </Session_Trust_Bootstrap>
 
+<Scope>
+`$ARGUMENTS` may name the scope; optional lines `Module: …`, `Flagship programs: …`, `Language: …` answer the matching questions in advance (never ask what a line already says).
+
+| Arguments | Path |
+|---|---|
+| one package (`ZSD_MAIN`), or nothing at all | the steps below, [`workflow-steps.md`](workflow-steps.md) |
+| a list (`ZSD_MAIN, ZMM_CORE`), a prefix (`ZSD*`), `ALL`, or no package but a `Module:` line | [`multi-package.md`](multi-package.md) — Read it first: package list → module per package → one gate → the pipeline below per package → one summary |
+</Scope>
+
 <Workflow_Steps>
-Orchestration is **3 main-thread Socratic steps + a delegated stocking pass (`sap-stocker` walk → `sap-checker` scout fan-out → reference graph + usage → `sap-stocker` finalize) + a branching hand-off**. Detailed spec lives in [`workflow-steps.md`](./workflow-steps.md).
+Orchestration is **3 main-thread Socratic steps + a delegated stocking pass (scripted walk → `sap-checker` scout fan-out → reference graph + usage → `sap-stocker` finalize) + a branching hand-off**. Detailed spec lives in [`workflow-steps.md`](./workflow-steps.md).
 
 - **Step 1 / 1.5 / 2 (main thread)** — Socratic intake: package name → flagship programs (optional `<KEY_PROGRAMS>`) → module. The main thread follows the session model (`model: inherit`).
-- **Step 3–7 (delegated · Sonnet + Haiku)** — `sap-stocker` `MODE: walk` writes `walk.json`; for packages with ≥ 30 objects, Haiku `sap-checker` × N collect in-package callers + DDIC signals per batch in parallel (`scout-facts.md`); Step G fetches sources and builds `graph.json` from source, TCodes and DDIC, plus on ECC `usage-result.json` from ST03N TCode usage and batch jobs ([`graph-usage.md`](graph-usage.md)); `sap-stocker` `MODE: finalize` does the rest. Spec: [`stocker-fanout.md`](stocker-fanout.md). Together they run the stocker's Investigation_Protocol: walk → reference graph (`GetWhereUsed` on S/4, `graph.json` on ECC) → pin/frequency tiering → business-purpose inference → cross-module gap analysis (per [`../../common/active-modules.md`](../../common/active-modules.md)) → sensitive-name flagging → persist `index.md` + `inventory.json` → return a `Logic-heavy: <bool>` flag. Authoritative spec: [`../../agents/sap-stocker.md`](../../agents/sap-stocker.md) § Investigation_Protocol + § Output_Format.
+- **Step 3–7 (delegated · Sonnet + Haiku)** — the main thread runs the walk scripts → `walk.json` (`fetch-plan.mjs` → `sap-batch.mjs` → `build-walk.mjs`, no agent); for packages with ≥ 30 objects, Haiku `sap-checker` × N collect in-package callers + DDIC signals per batch in parallel (`scout-facts.md`); Step G fetches sources and builds `graph.json` from source, TCodes and DDIC, plus on ECC `usage-result.json` from ST03N TCode usage and batch jobs ([`graph-usage.md`](graph-usage.md)); `sap-stocker` `MODE: finalize` does the rest. Spec: [`stocker-fanout.md`](stocker-fanout.md). Together they run the stocker's Investigation_Protocol: walk → reference graph (`GetWhereUsed` on S/4, `graph.json` on ECC) → pin/frequency tiering → business-purpose inference → cross-module gap analysis (per [`../../common/active-modules.md`](../../common/active-modules.md)) → sensitive-name flagging → persist `index.md` + `inventory.json` → return a `Logic-heavy: <bool>` flag. Authoritative spec: [`../../agents/sap-stocker.md`](../../agents/sap-stocker.md) § Investigation_Protocol + § Output_Format.
 - **Step 8 (branching)**:
   - **Branch A** (`Logic-heavy: false`, DDIC-dominant) — canned summary printed by main thread. No agent dispatch.
   - **Branch B** (`Logic-heavy: true`, FM/CLAS/INTF/large-PROG in inventory) — main thread renders a reader-facing briefing from `inventory.json`: pinned highlights · business-logic assets · cross-module gaps · sensitive objects · next-step hint. No extra agent dispatch.
 
-Main thread NEVER calls `GetPackageContents` / `GetWhereUsed` itself for the inventory pass — that context stays inside the stocker and checker agents so the orchestrator window remains small even for large packages (200+ objects).
+Main thread NEVER calls `GetPackageContents` / `GetWhereUsed` as a tool for the inventory pass (the listing goes to a file through `sap-batch.mjs`) — that context stays inside the stocker and checker agents so the orchestrator window remains small even for large packages (200+ objects).
 </Workflow_Steps>
 
 <Output_Files>
 ```
 .sc4sap/cbo/
-└── <MODULE>/               # SD, MM, PP, PM, QM, WM, TM, TR, FI, CO, HCM, BW, PS, Ariba
-    └── <PACKAGE>/          # e.g., ZSD_MAIN
+├── index.md                # overview over all inventories (runs over several packages)
+├── _run/                   # state of a run over several packages (resume)
+└── <MODULE>/               # SD, MM, PP, PM, QM, WM, TM, TR, FI, CO, HCM, BW, PS, Ariba, COMMON (used by every module)
+    └── <PACKAGE>/          # e.g., ZSD_MAIN; /ABC/X → ABC~X
         ├── index.md        # human-readable summary, grouped by object type
         ├── index.html      # optional single-file HTML view of index.md (offered at Step 8)
         ├── inventory.json  # machine-readable, consumed by sibling skills
-        ├── walk.json       # package member list + scout batches (stocker walk)
+        ├── walk.json       # package member list + scout batches (build-walk.mjs)
         ├── scout-facts.md  # Haiku checker FACT lines (only for packages with ≥ 30 objects)
         └── raw-walk.md     # optional full walk (only if asked or small package)
 ```
+
+A package every module uses (shared structures, utilities) → module `COMMON`: stocked once, read by every module's lookups, ranked by its users in the other packages — [`../../common/common-packages.md`](../../common/common-packages.md).
 </Output_Files>
 
 <MCP_Tools_Used>

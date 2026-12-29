@@ -113,7 +113,7 @@ Ablauf (Phase 0–8):
 ```
 
 ### `/sc4sap:stock-cbo`
-Durchläuft ein Z-Paket, katalogisiert wiederverwendbare Objekte und führt eine modulübergreifende Lückenanalyse durch.
+Durchläuft ein Z-Paket, katalogisiert wiederverwendbare Objekte und führt eine modulübergreifende Lückenanalyse durch. Auch mehrere Pakete in einem Lauf: eine Liste (`ZSD_MAIN, ZMM_CORE`), ein Präfix (`ZSD*`), alle Pakete bestimmter Module (`Module: SD, MM`) oder `ALL`. Sie laufen nacheinander; ein abgebrochener Lauf wird fortgesetzt, und `.sc4sap/cbo/index.md` gibt die Übersicht.
 ```
 /sc4sap:stock-cbo
 → "Scan ZSD_ORDER package for MM module reuse candidates"
@@ -525,7 +525,7 @@ Registriert in `hooks/hooks.json`:
 |---|---|---|
 | SessionStart | `session-start.mjs`, `project-memory-session.mjs`, `legacy-migration-banner.mjs` | Plugin-Regeln und der Auszug des Skill-Routers; Projektumgebung aus `.sc4sap/project-memory.json`; Banner für eine alte `sap.env` mit einem einzigen Profil |
 | Setup (`init`, `maintenance`) | `setup-init.mjs`, `setup-maintenance.mjs` | `claude --init-only` / `-p --init` legt die `.sc4sap`-Struktur an; `claude -p --maintenance` entfernt veralteten Zustand und prüft die Konfiguration |
-| PreToolUse (SAP-Werkzeuge) | `permission-approver.mjs` | Genehmigt SAP-MCP-Aufrufe automatisch, damit Pipelines und ihre Agenten ohne Rückfrage pro Aufruf laufen — außer Lesezugriffen auf Zeilendaten (`GetTableContents`, `GetRemoteTableContents`, `GetSqlQuery`) und Business Actions (`PreviewBusinessAction`, `ExecuteBusinessAction`), die immer ihre Rückfrage behalten Eine enge Ausnahme: ein `GetSqlQuery`, das DD*-Repository-Metadaten in der Form von `stock-cbo` liest, wird automatisch genehmigt. |
+| PreToolUse (SAP-Werkzeuge) | `permission-approver.mjs` | Genehmigt SAP-MCP-Aufrufe automatisch, damit Pipelines und ihre Agenten ohne Rückfrage pro Aufruf laufen — außer Lesezugriffen auf Zeilendaten (`GetTableContents`, `GetRemoteTableContents`, `GetSqlQuery`, `GetTcodeUsage` eines anderen Systems) und Business Actions (`PreviewBusinessAction`, `ExecuteBusinessAction`), die immer ihre Rückfrage behalten Eine enge Ausnahme: ein `GetSqlQuery`, das DD*-Repository-Metadaten in der Form von `stock-cbo` liest, wird automatisch genehmigt. |
 | PreToolUse (Zeilen lesen, Quelltext schreiben) | `hooks/block-forbidden-tables.mjs` | 🔒 Sperrliste für die Datenextraktion (unten) — auch für Testcode und CDS-Views, die über Create / Update geschrieben werden, die Kanäle, über die Zeilen gelesen werden könnten |
 | PreToolUse (Zeilen lesen) | `program-test/pt-gate.mjs` | Während eines program-test-Laufs: verweigert einen Lesezugriff ohne die `mask` des Laufs sowie Produktionszugriffe außerhalb des eigenen Ziels des Laufs |
 | PreToolUse (Zeilen lesen) | `hooks/sap-read-check.mjs` | Verweigert Tabellenzugriffe, die scheitern würden, vor dem SAP-Aufruf und nennt den richtigen Aufruf |

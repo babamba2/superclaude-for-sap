@@ -35,7 +35,7 @@ Evidence comes only from what is named: the attached files, `--uat <set file>`, 
    ```
    <C> prepare --in "<out>/collect.json" --out-dir "<out>" --graph-base "<base>/cbo" [--packages "<list>"] [--evidence <file>]… [--uat <file>]… [--uat-base "<base>/uat"] --cab-date <YYYY-MM-DD>
    ```
-   `--graph-base` repeats and is only read. Prints the batches, the impact status per request, `graphsMissing` and `uatSetsMissing`. A request whose packages have no graph shows *impact not collected*; tell the user that `/sc4sap:stock-cbo` (or the web's CBO Object Collection) fills it. Never collect a graph unasked.
+   `--graph-base` repeats and is only read. A namespace package `/ABC/X` is written `ABC~X` in `--packages`. Prints the batches, the impact status per request, `graphsMissing` and `uatSetsMissing`. A request whose packages have no graph shows *impact not collected*; tell the user that `/sc4sap:stock-cbo` (or the web's CBO Object Collection) fills it. Never collect a graph unasked.
 3. **Business text** — dispatch `"sc4sap:sap-writer"` with `model: "sonnet"`, one dispatch per `cab-writer-<n>.json` batch, at most 4 in parallel, with the prompt below. Write each answer to `<out>/cab-writer-<n>.txt`.
 4. **Save** each answer: `<C> save --in "<out>/cab-input.json" --file "<out>/cab-writer-<n>.txt"`. `refused` lists the requests whose text named something not in its input. Send only those back to the same writer once, with the refused tokens; save again. Still refused → leave the text empty (the card says so). Never edit a refused text yourself to make it pass.
 5. **Build**: `<C> build --in "<out>/cab-input.json" --out-dir "<out>" --lang <lang>`.

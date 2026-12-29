@@ -31,4 +31,4 @@ Do NOT add `mcp__plugin_sc4sap_sap__*` or `mcp__mcp-abap-adt__*` to `permissions
 
 ## Legacy namespace (`mcp__mcp-abap-adt__`)
 
-When the legacy namespace is installed, apply the same enumeration with the prefix swapped (`mcp__plugin_sc4sap_sap__` → `mcp__mcp-abap-adt__`). The same exclusions apply: `GetTableContents`, `GetSqlQuery`, `GetRemoteTableContents`, `GetRemoteJobLog`.
+When the legacy namespace is installed, apply the same enumeration with the prefix swapped (`mcp__plugin_sc4sap_sap__` → `mcp__mcp-abap-adt__`). The same exclusions apply: `GetTableContents`, `GetSqlQuery`, `GetRemoteTableContents`, `GetRemoteJobLog`, `GetTcodeUsage` (it can read another system).

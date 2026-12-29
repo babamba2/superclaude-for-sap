@@ -633,8 +633,9 @@ describe('guard and CLI', () => {
       SYNC.replace(' sync ', ' import '),
       SYNC.replace('build-role-doc.mjs', 'build-triage.mjs'),
       SYNC.replace(PLUGIN, '/tmp/evil'),
-      SYNC.replace('node ', 'cat '),
     ]) expect(sh(command), command).toMatch(/masking key/);
+    // only prints files; the quoted * is no wildcard and the folder is a project result folder (work-commands.mjs)
+    expect(sh(SYNC.replace('node ', 'cat '))).toBeNull();
   });
 
   // Only the two allow-listed whole commands pass; nothing is cut out of other commands.
