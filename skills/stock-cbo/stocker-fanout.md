@@ -16,9 +16,9 @@ node "<PLUGIN_ROOT>/scripts/lib/sap-batch.mjs" --plan "<DIR>/fetch-walk.json" --
 node "<PLUGIN_ROOT>/scripts/graph/build-walk.mjs" --dir "<DIR>" --package "<PACKAGE>" --module <MODULE> --key-programs "<KEY_PROGRAMS>"
 ```
 
-The last one prints `WALKED objects=<n> batches=<b> path=<absolute path of walk.json>` (no flagship programs → leave `--key-programs` out). Members = every object of the package itself, all types, includes as `PROG/I`. A second line `SUBPACKAGES not included: <PACKAGE>=<n> …` → tell the user in one line; each can be stocked as a package of its own. Only when the user wants them in this inventory: run the last command again with `--subpackages`. `WALKED objects=0` (no file is written) → SAP lists no object of its own under this name: check the name, or stock the subpackages it prints. An `ERROR` line of sap-batch or a `build-walk:` message → show it and stop.
+The last one prints `WALKED objects=<n> batches=<b> path=<absolute path of walk.json>` (no flagship programs → leave `--key-programs` out). Members = every object of the package itself, all types, includes as `PROG/I`. A line `GENERATED proxy objects: <n>` counts what SAP generated for ABAP proxies (`"generated": "proxy"` in `objects[]`): they stay in the graph, but are never scouted or ranked as frequently used. A line `SUBPACKAGES not included: <PACKAGE>=<n> …` → tell the user in one line; each can be stocked as a package of its own. Only when the user wants them in this inventory: run the last command again with `--subpackages`. `WALKED objects=0` (no file is written) → SAP lists no object of its own under this name: check the name, or stock the subpackages it prints. An `ERROR` line of sap-batch or a `build-walk:` message → show it and stop.
 
-**Walk reuse (optional, caller-enabled):** when the active-profile inventory directory already holds a `walk.json` for the same package that is ≤ 7 days old **and has `"builder": "build-walk@1"`** (an older one may be incomplete: rebuild it), the caller may skip this step and take `objects` / `batches` from that file (`<DIR>` = its directory). A `scout-facts.md` there with one `CHECKER … END` block per batch also skips Step C; a partial one → run Step C for the missing batches only and append.
+**Walk reuse (optional, caller-enabled):** when the active-profile inventory directory already holds a `walk.json` for the same package that is ≤ 7 days old **and has `"builder": "build-walk@2"`** (an older one may be incomplete: rebuild it), the caller may skip this step and take `objects` / `batches` from that file (`<DIR>` = its directory). A `scout-facts.md` there with one `CHECKER … END` block per batch also skips Step C; a partial one → run Step C for the missing batches only and append.
 
 ## Step B — Gate
 
@@ -85,7 +85,7 @@ The success block (with `Logic-heavy:`) is unchanged, so the hand-off steps of b
   "package": "ZSD_MAIN",
   "module": "SD",
   "key_programs": ["ZSDR_ORDER_ALV"],
-  "builder": "build-walk@1",
+  "builder": "build-walk@2",
   "objects": [{ "name": "ZSD_ORDER_LOG", "type": "TABL" }],
   "batches": [["ZSD_ORDER_LOG:TABL", "ZSD_ORDER_S01:STRU"]]
 }

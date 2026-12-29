@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 // @ts-expect-error — plain .mjs module without type declarations
-import { buildWalk, listingRows, memberType, mergeTcodes } from '../../scripts/graph/build-walk.mjs';
+import { buildWalk, isGeneratedProxy, listingRows, memberType, mergeTcodes } from '../../scripts/graph/build-walk.mjs';
 
 const GRAPH = resolve(__dirname, '..', '..', 'scripts', 'graph');
 const node = (script: string, ...args: string[]) => spawnSync(process.execPath, [join(GRAPH, script), ...args], { encoding: 'utf8' });
@@ -19,7 +19,7 @@ const LIST = [
 describe('build-walk — one rule set for every package', () => {
   it('keeps every object of the package, whatever its type, and counts subpackage objects', () => {
     const { walk, left } = buildWalk(LIST, { pkg: 'zsd_main', module: 'sd', keyPrograms: ['zsdr1'] });
-    expect(walk).toMatchObject({ package: 'ZSD_MAIN', module: 'SD', key_programs: ['ZSDR1'], builder: 'build-walk@1' });
+    expect(walk).toMatchObject({ package: 'ZSD_MAIN', module: 'SD', key_programs: ['ZSDR1'], builder: 'build-walk@2' });
     expect(walk.objects.map((o: { name: string; type: string }) => `${o.name}:${o.type}`).sort()).toEqual([
       'ZSD1:TRAN', 'ZSDE1:DTEL', 'ZSDH1:SHLP', 'ZSDR1:PROG', 'ZSDR1TOP:PROG/I', 'ZSDS1:STRU', 'ZSDT1:TABL', 'ZSD_FG:FUGR', 'ZSD_MSG:MSAG', 'ZSD_PX:SPRX']);
     expect(left).toEqual({ ZSD_SUB: 2 });
@@ -28,6 +28,16 @@ describe('build-walk — one rule set for every package', () => {
     const { walk, left } = buildWalk(LIST, { pkg: 'ZSD_MAIN', module: 'SD', subpackages: true });
     expect(walk.objects.filter((o: { package?: string }) => o.package === 'ZSD_SUB')).toHaveLength(2);
     expect(left).toEqual({});
+  });
+  it('marks what SAP generated for a proxy: a member, but not for scouts', () => {
+    const px = (name: string, adtType: string, description: string) => ({ ...row(name, adtType), description });
+    const { walk } = buildWalk([
+      px('ZSDDT_ORDER', 'TABL/DS', 'Proxy Structure (generated)'), px('ZSDDT_ORDER_TAB', 'TTYP/DA', 'Proxy Table Type (generated)'),
+      px('ZSDCO_ORDER', 'CLAS/OC', 'Proxy Class (generated)'), px('ZSD_PROXY', 'FUGR/F', 'Proxy Function Group'), px('ZSDT1', 'TABL/DT', 'Log of proxy calls (generated)'),
+    ], { pkg: 'ZSD_MAIN', module: 'SD' });
+    expect(walk.objects.filter((o: { generated?: string }) => o.generated === 'proxy').map((o: { name: string }) => o.name).sort()).toEqual(['ZSDCO_ORDER', 'ZSDDT_ORDER', 'ZSDDT_ORDER_TAB']);
+    expect(walk.batches.flat().sort()).toEqual(['ZSDT1:TABL', 'ZSD_PROXY:FUGR']);
+    expect(isGeneratedProxy(undefined)).toBe(false);
   });
   it('gives scouts only types they can read, in at most 16 batches', () => {
     expect(buildWalk(LIST, { pkg: 'ZSD_MAIN', module: 'SD' }).walk.batches.flat().some((b: string) => /TRAN|PROG\/I|MSAG/.test(b))).toBe(false);

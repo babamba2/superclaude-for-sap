@@ -37,7 +37,7 @@ The walk scripts and the stocker's finalize dispatch together make the full inve
 
 - **Walk** (`GetPackageContents` through `sap-batch.mjs`, then `build-walk.mjs`): every object of the package, all types.
 - **Reference graph** (`GetWhereUsed` per object, filtered to in-package callers): `ref_count`, `used_by_key_programs`, `key_boost`, `score`.
-- **Frequently-used tier**: package-size thresholds (small <30 ≥2 · medium 30–150 ≥3 · large >150 ≥5); flagship-referenced → always pinned.
+- **Frequently-used tier**: package-size thresholds (small <30 ≥2 · medium 30–150 ≥3 · large >150 ≥5); flagship-referenced → always pinned. Generated proxy objects (`generated` in `walk.json`) are never in it, pinned or not.
 - **Business purpose inference** (DDIC signals): role classification — `header / line / log / mapping / classification / config / util / service / event / dto` — plus 1–2 sentence purpose.
 - **Cross-module gap** (read `SAP_ACTIVE_MODULES` from `sap.env`/`config.json`): per `common/active-modules.md` matrix, flag expected-but-missing integration fields (e.g., MM CBO without `PS_POSID` when PS is active) → `inventory.json → crossModuleGaps[]`.
 - **Sensitive-name check** against `exceptions/custom-patterns.md` (PII / HR / CUST / BANK / PRICE / ...). Never calls `GetTableContents`; `GetSqlQuery` only for the Step G3a DD* reads ([`graph-usage.md`](graph-usage.md)).

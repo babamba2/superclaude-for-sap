@@ -3,6 +3,14 @@
 All notable changes to **SuperClaude for SAP (sc4sap)** will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.3.13] — 2026-12-29
+
+### Changed
+
+- **Generated proxy objects are not ranked:** `stock-cbo` leaves the structures, table types, classes and data elements SAP generated for ABAP proxies out of the frequently used objects. `build-walk.mjs` marks them by their SAP text (`"generated": "proxy"`); lists made before are built again.
+
 ## [1.3.12] — 2026-12-28
 
 ### Added

@@ -23,7 +23,7 @@ const readJson = (p) => JSON.parse(readFileSync(p, 'utf8').replace(/^﻿/, ''));
 
 /** Step A: the listing of the package and its subpackages (build-walk decides what is a member) */
 export function packageCalls(name) {
-  return [{ id: 'package', tool: 'GetPackageContents', args: { package_name: String(name).trim().toUpperCase(), include_subpackages: true, include_descriptions: false } }];
+  return [{ id: 'package', tool: 'GetPackageContents', args: { package_name: String(name).trim().toUpperCase(), include_subpackages: true, include_descriptions: true } }]; // the texts tell generated proxy objects apart
 }
 
 /** G2: GetTransaction in parts of 100 TRAN members */

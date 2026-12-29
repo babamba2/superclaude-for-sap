@@ -13,12 +13,14 @@
 //
 // One rule set for every package: every object of the package itself is a member, whatever its type (includes as
 // PROG/I); objects of subpackages are members only with --subpackages, and are counted in the output otherwise.
+// Objects SAP generated for a proxy (structures, table types, classes …) are members marked generated: "proxy":
+// nobody reuses them directly, so scouts skip them and the inventory never ranks them.
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { cliNames } from '../lib/cbo-folder.mjs';
 
-export const BUILDER = 'build-walk@1';
+export const BUILDER = 'build-walk@2';
 export const LISTING = 'package.json'; // sap-batch writes <id>.json; fetch-plan --package uses the id "package"
 const BATCH = 20;
 const MAX_BATCHES = 16;
@@ -35,6 +37,9 @@ export function memberType(adtType) {
   if (t === 'TABL/DS') return 'STRU';
   return t.split('/')[0];
 }
+
+/** the text SAP gives what it generates for an ABAP proxy: "Proxy Structure (generated)", "Proxy Table Type (generated)" … */
+export const isGeneratedProxy = (description) => /^\s*proxy\b.*\(generated\)\s*$/i.test(String(description ?? ''));
 
 /** rows of a GetPackageContents result: the array itself, or wrapped as an MCP content block / CLI result */
 export function listingRows(data) {
@@ -64,10 +69,10 @@ export function buildWalk(rows, { pkg, module, keyPrograms = [], subpackages = f
     if (of !== own && !subpackages) { left[of] = (left[of] || 0) + 1; continue; }
     if (seen.has(`${type}:${name}`)) continue;
     seen.add(`${type}:${name}`);
-    objects.push(of === own ? { name, type } : { name, type, package: of });
+    objects.push({ name, type, ...(of === own ? {} : { package: of }), ...(isGeneratedProxy(r.description) ? { generated: 'proxy' } : {}) });
   }
   objects.sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  const scouted = objects.filter((o) => SCOUTED.has(o.type)).map((o) => `${o.name}:${o.type}`);
+  const scouted = objects.filter((o) => SCOUTED.has(o.type) && !o.generated).map((o) => `${o.name}:${o.type}`);
   const size = Math.max(BATCH, Math.ceil(scouted.length / MAX_BATCHES));
   const batches = [];
   for (let i = 0; i < scouted.length; i += size) batches.push(scouted.slice(i, i + size));
@@ -116,6 +121,8 @@ function main(argv) {
   if (walk.objects.length) writeFileSync(out, `${JSON.stringify(walk, null, 1)}\n`);
   else rmSync(out, { force: true });
   process.stdout.write(`WALKED objects=${walk.objects.length} batches=${walk.batches.length} path=${walk.objects.length ? out : '-'}\n`);
+  const proxies = walk.objects.filter((o) => o.generated).length;
+  if (proxies) process.stdout.write(`GENERATED proxy objects: ${proxies} (not ranked)\n`);
   if (subs.length) process.stdout.write(`SUBPACKAGES not included: ${subs.map(([p, n]) => `${p}=${n}`).join(' ')}\n`);
 }
 
