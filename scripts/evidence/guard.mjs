@@ -20,7 +20,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readStdin } from '../lib/stdin.mjs';
-import { neutralWorkPaths } from './work-commands.mjs';
+import { neutralWorkPaths, onlyReadCmdlets } from './work-commands.mjs';
 
 // The one pt.mjs allowed to write program-test run files: this plugin's own copy, resolved from
 // this file's location — a copy written elsewhere does not pass.
@@ -81,7 +81,27 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 // Allowed despite the above: only the two whole commands of allowListedCommand (below). The * of role-matrix's
 // role-name patterns does not count as a wildcard (withoutRoleWildcards).
 const MASK_KEY = /mask\.key/i;
-const WIDE_READ = /[*?]|(?:^|\s)-[a-zA-Z]*[rR][a-zA-Z]*\b|-Recurse\b|\s\/s\b|\btar\b|\bzip\b|\brobocopy\b|\bxcopy\b/;
+// any option with an r may be recursive: bundled flags (-rn, -lR, -1R), PowerShell short forms (-r, -rec, –Recurse:$true)
+const R_OPTION = /(?:^|\s)[-\u2013-\u2015][a-zA-Z0-9]*[rR][a-zA-Z0-9]*\b/g;
+// recursion spelled out: -Recurse, --recursive and its short forms, grep -d recurse / --directories=recurse
+const RECURSE_WORD = /(?:-|=|\s-[a-z]*d\s*)recurse\b|--(?:dereference-)?rec(?:u[a-z]*)?(?![\w-])/i;
+// programs and switches that take a whole folder
+const FOLDER_TOOL = /\s\/s\b|\b(?:tar|zip|robocopy|xcopy)\b/;
+// read-only PowerShell parameters with an r, full names only; they count as such only in a command of read cmdlets
+const READ_PARAM = /^-(?:Pattern|Raw|First|ReadCount|LiteralPath|ErrorAction)$/i;
+/** What makes a command a wildcard or recursive read, named for the refusal; null when it is neither. */
+function wideRead(cmd, raw, tool) {
+  const wildcard = cmd.match(/[*?]/);
+  if (wildcard) return `no wildcard or recursive read in the sc4sap folder: the command holds the wildcard character ${wildcard[0]} (one inside a search pattern counts too)`;
+  const spelled = cmd.match(RECURSE_WORD);
+  if (spelled) return `no wildcard or recursive read in the sc4sap folder: "${spelled[0].trim()}" is a recursive option`;
+  const options = [...cmd.matchAll(R_OPTION)].map((m) => m[0].trim());
+  const flag = options.find((x) => !READ_PARAM.test(x));
+  if (flag) return `no wildcard or recursive read in the sc4sap folder: the option ${flag} counts as recursive`;
+  if (options.length && !onlyReadCmdlets(raw, tool)) return `the command was not fully understood, so its option ${options[0]} could be a recursive one (-r)`;
+  const folderTool = cmd.match(FOLDER_TOOL);
+  return folderTool ? `no wildcard or recursive read in the sc4sap folder: "${folderTool[0].trim()}" takes a whole folder` : null;
+}
 const MOVE_ONLY = /^\s*(?:rm|mv|mkdir|rmdir|Remove-Item|Move-Item|New-Item)\b/i;
 const CHAINED = /;|&&|\|\||\||\$\(|`|\n|\r/;
 const CD_LIKE = /(?:^|[;&|\s])(?:cd|pushd|Set-Location|sl|chdir)\s/i;
@@ -303,9 +323,9 @@ export function shortNameHit(text) {
 // tools that read a whole tree: always, or with a recursion flag
 const TREE_TOOL = /(?:^|[\s;&|(])(?:find|fd|rsync|7z|7za|7zr|zip|tar|robocopy|rg|ag|du|Compress-Archive)(?:\.exe)?(?=\s|$)|\b(?:EnumerateFiles|EnumerateFileSystemEntries|EnumerateDirectories|GetFiles|GetFileSystemEntries|GetDirectories)\b|Directory\]::|DirectoryInfo/i;
 const FLAG_TREE_TOOL = /(?:^|[\s;&|(])(?:cp|scp|Copy-Item|cpi|copy|xcopy|grep|egrep|fgrep|Get-ChildItem|gci|dir)(?:\.exe)?(?=\s|$)/i;
-const RECURSE_FLAG = /(?:^|\s)-[a-zA-Z]*[rRa][a-zA-Z]*(?=\s|$)|\s-Recurse\b|\s-Depth\b|\s-Include\b|\s\/[sSeE](?=\s|$)|\s--(?:recursive|archive|dereference-recursive|all)\b|AllDirectories/i;
-// ls -R / diff -r: their own flags (ls -la is no tree read)
-const LS_DIFF_TREE = /(?:^|[\s;&|(])(?:ls(?:\.exe)?\s(?:[^;&|\n]*\s)?(?:-[a-zA-Z]*R|--recursive)|diff(?:\.exe)?\s(?:[^;&|\n]*\s)?(?:-[a-zA-Z]*r|--recursive))/;
+const RECURSE_FLAG = /(?:^|\s)[-\u2013-\u2015][a-zA-Z0-9]*[rRa][a-zA-Z0-9]*(?=[\s:]|$)|\s-Recurse\b|\s-Depth\b|\s-Include\b|\s\/[sSeE](?=\s|$)|\s--(?:recursive|archive|dereference-recursive|all)\b|AllDirectories/i;
+// ls -R / diff -r: their own flags (ls -la is no tree read); -rec…: ls is Get-ChildItem in PowerShell
+const LS_DIFF_TREE = /(?:^|[\s;&|(])(?:ls(?:\.exe)?\s(?:[^;&|\n]*\s)?(?:-[a-zA-Z0-9]*R|[-\u2013-\u2015][rR][eE][cC]|--recursive)|diff(?:\.exe)?\s(?:[^;&|\n]*\s)?(?:-[a-zA-Z]*r|--recursive))/;
 // a path built at run time: variables, string joins, parent-folder walks
 const VAR_USE = /\$(?!\?)[\w{(]|%\w+%/;
 const JOIN = /\s-join\b|Join-Path|::Combine|\s-f\s|\.Parent\b|Split-Path|\bdirname\b|\brealpath\b/i;
@@ -414,9 +434,11 @@ export function maskKeyRefusal(payload) {
   }
   if (SHELL_TOOLS.has(tool)) {
     // results of the project (.sc4sap/work, program, cbo) are not the sc4sap home: see work-commands.mjs
+    const seen = {};
     const raw = neutralWorkPaths(withoutRoleWildcards(String(input.command || ''), payload?.cwd), {
       cwd: payload?.cwd, tool, home: sc4sapHome(), isProtected: PROTECTED.test, pluginRoot: resolve(GUARD_DIR, '..', '..'), within,
-    });
+    }, seen);
+    if (seen.badItem !== undefined) return `${reason}; the list item "${seen.badItem}" is no plain result file of the project (the sc4sap home or a folder above it, a protected file or a ".." path) — list result files only`;
     const full = flatten(raw);
     const fullNb = flattenNoBackslash(raw);
     // the shell already sits in a profile folder (its working directory persists)
@@ -435,8 +457,8 @@ export function maskKeyRefusal(payload) {
       const f = flatten(v);
       const fNb = flattenNoBackslash(v);
       const fIn = flatten(inlineVars(v));
-      const detail = shellHomeChecks(f, fNb, v) || shellHomeChecks(expandHome(f), expandHome(fNb), v)
-        || (fIn !== f && shellHomeChecks(expandHome(fIn), expandHome(flattenNoBackslash(inlineVars(v))), v));
+      const detail = shellHomeChecks(f, fNb, v, tool) || shellHomeChecks(expandHome(f), expandHome(fNb), v, tool)
+        || (fIn !== f && shellHomeChecks(expandHome(fIn), expandHome(flattenNoBackslash(inlineVars(v))), v, tool));
       if (detail) return `${reason}; ${detail}`;
     }
   }
@@ -444,7 +466,7 @@ export function maskKeyRefusal(payload) {
 }
 
 /** The sc4sap-home checks on one view of a shell command; deny detail or null. */
-function shellHomeChecks(full, fullNb, raw) {
+function shellHomeChecks(full, fullNb, raw, tool) {
   // the sc4sap home as written (.sc4sap / SC4SAP_HOME_DIR) or as its resolved path
   const homeN = normPath(sc4sapHome());
   const namesHome = (s) => SC4SAP_HOME_REF.test(s) || hasHomePath(s.toLowerCase(), homeN);
@@ -459,15 +481,17 @@ function shellHomeChecks(full, fullNb, raw) {
   if (namesProfiles(cmd)) {
     const moveOnly = MOVE_ONLY.test(cmd) && !CHAINED.test(raw) && !CD_LIKE.test(cmd);
     const rest = cmd.replace(EXACT_PROFILE_FILE, '').replace(exactFiles, '');
-    const exactFilesOnly = !namesProfiles(rest) && !CHAINED.test(raw) && !CD_LIKE.test(cmd) && !WIDE_READ.test(cmd);
+    const exactFilesOnly = !namesProfiles(rest) && !CHAINED.test(raw) && !CD_LIKE.test(cmd) && !wideRead(cmd, raw, tool);
     if (!moveOnly && !exactFilesOnly) return 'name the one file you need (sap.env / config.json)';
   } else if ((namesHome(cmd) || namesHome(fullNb)) && (PROFILES_WORD.test(cmd) || PROFILES_WORD.test(fullNb)) && !(MOVE_ONLY.test(cmd) && !CHAINED.test(raw))) {
     // the home and `profiles` split apart, e.g. D=~/.sc4sap; cat $D/profiles/S4-DEV/x
     return 'name the one file you need (sap.env / config.json)';
   }
   if (CD_LIKE.test(cmd) && namesHome(cmd)) return 'do not change into the sc4sap folder';
-  if (namesHome(cmd) && (WIDE_READ.test(cmd) || GLOB_CHARS.test(raw)) && !MOVE_ONLY.test(cmd)) return 'no wildcard or recursive read in the sc4sap folder — name the one file you need';
-  return null;
+  if (!namesHome(cmd) || MOVE_ONLY.test(cmd)) return null;
+  const wide = wideRead(cmd, raw, tool)
+    || (GLOB_CHARS.test(raw) ? 'no wildcard or recursive read in the sc4sap folder: the command holds a wildcard character ([ ] * ?; one inside a search pattern counts too)' : null);
+  return wide ? `${wide} — name the one file you need` : null;
 }
 
 export function decide(payload) {
@@ -480,7 +504,7 @@ export function decide(payload) {
       return `${keyRefusal}. md-to-html.mjs / build-receipt.mjs pass only as the whole command \`[cd <dir> && ]node <plugin>/scripts/spec/md-to-html.mjs <project>/.sc4sap/program/<NAME>/<file>.md\` or \`[cd <dir> && ]node <plugin>/scripts/evidence/build-receipt.mjs <NAME> [--also <list>] [--unit-test required]\` — nothing before or after it (no ; | && echo $?)`;
     // result files of the project: say which form passes (work-commands.mjs)
     if (SHELL_TOOLS.has(tool) && /\.sc4sap[\\/]+(?:work|program|cbo)(?:[\\/\s"']|$)/i.test(String(input.command || '')))
-      return `${keyRefusal}. Result files under <project>/.sc4sap/work, program or cbo: use Read / Glob / Grep, or a command made only of ls, cat, head, tail, wc, grep, find, diff, cmp, sort, cp (no -r), mkdir, cd and this plugin's own scripts — no loop, one-liner, heredoc, substitution, ".." or > redirection; write files with the Write tool`;
+      return `${keyRefusal}. The command was not recognised as plain work on result files, so its .sc4sap path counts as the sc4sap home. Result files under <project>/.sc4sap/work, program or cbo: use Read / Glob / Grep, or a command made only of ls, cat, head, tail, wc, grep, find, diff, cmp, sort, cp (no -r), mkdir, cd and this plugin's own scripts, or of Select-String / Get-Content (several files: every path in quotes, 'a','b') — no loop, one-liner, heredoc, substitution, ".." or > redirection; write files with the Write tool`;
     return keyRefusal;
   }
   if (FILE_TOOLS.has(tool)) {

@@ -305,6 +305,28 @@ function calloutsHtml(callouts) {
 /** A step note, one item per line, so the edit mode can add, delete and move lines. */
 export const noteLines = (note) => (Array.isArray(note) ? note : String(note ?? '').split(/\r?\n/)).map(String).filter(l => l.trim());
 
+/** T-Code shown in a step's header: the step's own, else the scenario's, else the manual's. */
+const stepTcode = (manual, sc, st) => String(st?.tcode || sc?.tcode || manual.tcode || manual.program || '').trim();
+/** `/ABC/` of a namespaced name (/ABC/TCODE), else ''. */
+const namespaceOf = (name) => /^\/[A-Z0-9_]+\/(?=[A-Z0-9_])/i.exec(String(name ?? '').trim())?.[0].toUpperCase() ?? '';
+
+/**
+ * Whether a step runs in a customer (CBO) transaction — its header then shows the CBO badge.
+ * In order: the step's own `cbo`; the manual's own T-Code follows `manual.cbo` (default true); another
+ * T-Code is CBO when it, or a program named with it ("SA38 / ZREPORT"), starts with Z or Y, or when it
+ * shares the namespace of the manual's program (SAP ships namespaces such as /SCWM/ too).
+ */
+export function isCboStep(manual, sc, st) {
+  if (typeof st?.cbo === 'boolean') return st.cbo;
+  const tcode = stepTcode(manual, sc, st).toUpperCase();
+  if (tcode === stepTcode(manual).toUpperCase() || tcode === String(manual.program ?? '').trim().toUpperCase()) return manual.cbo !== false;
+  const own = [namespaceOf(manual.program), namespaceOf(manual.tcode)].filter(Boolean);
+  return tcode.split(/[\s,;()]+/)
+    .map(t => t.replace(/^\/[NO](?=\/|[A-Z0-9_]+$)/, '')) // /nVA03 = VA03 started from the command field
+    .flatMap(t => (namespaceOf(t) ? [t] : t.split('/')))
+    .some(t => /^[ZY]/.test(t) || own.includes(namespaceOf(t)));
+}
+
 function stepHtml(manual, sc, si, st, ti, T, secNo) {
   const drawn = renderStepScreen(manual, st);
   const callouts = arr(st.callouts);
@@ -313,11 +335,11 @@ function stepHtml(manual, sc, si, st, ti, T, secNo) {
     ? `<figure class="screen"${marks.length ? ` data-callouts="${esc(JSON.stringify(marks))}"` : ''}${st.image ? ' data-image=""' : ''}>${drawn.svg}`
       + `<figcaption>${stepEd('caption', st.caption || '')}</figcaption></figure>`
     : '';
-  const tcode = st.tcode || sc.tcode || manual.tcode || manual.program;
+  const tcode = stepTcode(manual, sc, st);
   const head = `<table class="step-head"><tbody>`
     + `<tr><th>${esc(T.transaction)}</th><td>${esc(`${secNo}-${si + 1}`)} <span class="sc-title">${inline(sc.title)}</span></td></tr>`
     + `<tr><th>${esc(T.description)}</th><td><span class="stepno">${ti + 1}</span>. ${stepEd('title', st.title)}</td></tr>`
-    + `<tr><th>${esc(T.tcode)}</th><td><code>${esc(tcode)}</code>${manual.cbo === false ? '' : ` <span class="flag">${esc(T.cbo)}</span>`}</td></tr>`
+    + `<tr><th>${esc(T.tcode)}</th><td><code>${esc(tcode)}</code>${isCboStep(manual, sc, st) ? ` <span class="flag">${esc(T.cbo)}</span>` : ''}</td></tr>`
     + (manual.menuPath ? `<tr><th>${esc(T.menuPath)}</th><td>${inline(manual.menuPath)}</td></tr>` : '')
     + `</tbody></table>`;
   const lines = noteLines(st.note);

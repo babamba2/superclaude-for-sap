@@ -10,7 +10,8 @@
  *     variable with a fixed text, or `node` with a script of this plugin;
  *   - every `.sc4sap` in it is a project's work / program / cbo folder: not the sc4sap home, not a link to it;
  *   - no `..`, no output redirection (except to the null device), no command substitution, no unknown variable;
- *   - no path — also taken relative to each `cd` — is one of the evidence files the guard protects.
+ *   - no path — also taken relative to each `cd` — is one of the evidence files the guard protects;
+ *   - a PowerShell list of paths ('a','b') has every item quoted, and every item passes these rules on its own.
  *
  * Long commands (over MAX_CHARS / MAX_WORDS) are not looked at: the hook has seconds, and a hook that runs out of
  * time refuses nothing.
@@ -47,6 +48,10 @@ const READERS = {
   'get-childitem': always, gci: always, dir: always, 'get-content': always, gc: always, type: always,
   'select-string': always, sls: always, 'measure-object': always, 'select-object': always, 'sort-object': always,
 };
+// cmdlets that only read, by full name: no Unix shell has a program of these names, so such a command is PowerShell
+const CMDLETS = new Set(['get-childitem', 'get-content', 'select-string', 'measure-object', 'select-object', 'sort-object']);
+// programs that may get a list ('a','b'): a cmdlet takes it as paths, any other program could read an item as an option
+const LIST_READERS = new Set([...CMDLETS, 'gci', 'dir', 'ls', 'gc', 'cat', 'type', 'sls']);
 const CD = new Set(['cd', 'pushd', 'set-location', 'sl', 'chdir']);
 const COPY = new Set(['cp', 'copy-item', 'cpi', 'copy']);
 // folders whose files the evidence hook, pt.mjs or the MCP server write: never a copy target
@@ -54,7 +59,7 @@ const GUARDED_DIR = /(?:^|\/)(?:program\/[^/]+\/test|mcp-output|impact|evidence|
 
 /**
  * Splits a command into parts of words. null = syntax this does not follow.
- * word: { text, glob (an unquoted wildcard), quoted }
+ * word: { text, glob (an unquoted wildcard), quoted, items (PowerShell list 'a','b': the text of each item) }
  */
 export function parseCommand(command, tool = 'Bash') {
   const ps = tool === 'PowerShell';
@@ -68,6 +73,21 @@ export function parseCommand(command, tool = 'Bash') {
   let words = [];
   let w = null;
   const open = () => (w ??= { text: '', glob: false, quoted: false });
+  const openQuote = () => {
+    w ??= { text: '', glob: false, quoted: true, whole: true }; // whole: nothing stands before the first quote
+    w.quoted = true;
+    w.start = w.text.length;
+  };
+  /** After the closing quote at `e`: the position read up to (past the comma when a list goes on), -1 = not followed. */
+  const closeQuote = (e) => {
+    const comma = ps && s.slice(e + 1).match(/^[ \t]*,[ \t\n]*/);
+    if (!comma && !wordEnds(e + 1)) return -1;
+    if (comma && !(w.whole && /['"]/.test(s[e + 1 + comma[0].length] || ''))) return -1; // every item must be quoted
+    if (comma || w.items) (w.items ??= []).push(w.text.slice(w.start));
+    if (!comma) return e;
+    w.text += ',';
+    return e + comma[0].length;
+  };
   const endWord = () => { if (w) words.push(w); w = null; };
   const endPart = () => {
     endWord();
@@ -90,12 +110,13 @@ export function parseCommand(command, tool = 'Bash') {
     const c = s[i];
     if (c === "'") {
       const end = s.indexOf("'", i + 1);
-      if (end < 0 || !wordEnds(end + 1)) return null;
-      open().text += s.slice(i + 1, end);
-      w.quoted = true;
-      i = end;
+      if (end < 0) return null;
+      openQuote();
+      w.text += s.slice(i + 1, end);
+      i = closeQuote(end);
+      if (i < 0) return null;
     } else if (c === '"') {
-      open().quoted = true;
+      openQuote();
       for (i++; s[i] !== '"'; i++) {
         if (i >= s.length || s[i] === '`') return null;
         if (s[i] === '$') {
@@ -108,7 +129,8 @@ export function parseCommand(command, tool = 'Bash') {
           w.text += s[++i];
         } else w.text += s[i];
       }
-      if (!wordEnds(i + 1)) return null;
+      i = closeQuote(i);
+      if (i < 0) return null;
     } else if (c === '\\' && !ps) {
       // only an escaped quote ('\'' inside a single-quoted text) is followed
       if (!/['"]/.test(s[i + 1] || '')) return null;
@@ -143,6 +165,31 @@ export function parseCommand(command, tool = 'Bash') {
   return endPart() ? parts : null;
 }
 
+/**
+ * The parts of a command made only of the CMDLETS, read as PowerShell; null for any other command. Some hosts
+ * name every shell "Bash": such a command must be followed in both readings and split into the same programs.
+ */
+function cmdletParts(command, tool) {
+  const names = (parts) => parts.map((p) => p[0].text.toLowerCase());
+  const parts = parseCommand(command, tool);
+  if (!parts?.length || !names(parts).every((n) => CMDLETS.has(n))) return null;
+  if (tool === 'PowerShell') return parts;
+  const asPs = parseCommand(command, 'PowerShell');
+  return asPs && names(asPs).join() === names(parts).join() ? asPs : null;
+}
+
+/**
+ * True when the whole command is understood as PowerShell read cmdlets without a list: a full parameter name
+ * such as -Pattern is then no bundle of Unix flags (`grep -raw` is -r -a -w).
+ * @param {string} command
+ * @param {string} [tool] Bash or PowerShell
+ */
+export function onlyReadCmdlets(command, tool = 'Bash') {
+  const raw = String(command);
+  const parts = raw.length > MAX_CHARS ? null : cmdletParts(raw, tool);
+  return !!parts && !parts.some((p) => p.some((x) => x.items));
+}
+
 /** the deepest existing folder of `p` with links resolved, plus the rest */
 function realOf(p) {
   for (let cur = p; ; cur = dirname(cur)) {
@@ -155,13 +202,16 @@ function realOf(p) {
  * The command with the `.sc4sap` of its project work folders renamed, or the command unchanged.
  * @param {string} command
  * @param {{cwd?: string, tool?: string, home: string, isProtected: (s: string) => boolean, pluginRoot: string, within: (child: string, parent: string) => boolean}} o
+ * @param {{badItem?: string}} [seen] gets `badItem`: a list item that is the home, above or in it, protected or a `..` path (the guard refuses it)
  */
-export function neutralWorkPaths(command, o) {
+export function neutralWorkPaths(command, o, seen = {}) {
   const raw = String(command);
   WORK_NAME.lastIndex = 0;
   if (raw.length > MAX_CHARS || !WORK_NAME.test(raw)) return command;
-  const parts = parseCommand(raw, o.tool);
-  if (!parts || parts.reduce((n, p) => n + p.length, 0) > MAX_WORDS) return command;
+  const cmdlets = cmdletParts(raw, o.tool);
+  const ps = o.tool === 'PowerShell' || !!cmdlets;
+  const parts = cmdlets ?? parseCommand(raw, o.tool);
+  if (!parts || parts.flat().reduce((n, x) => n + (x.items?.length ?? 1), 0) > MAX_WORDS) return command;
   // `cd a || cd b`: which folder the rest runs in is open
   if (raw.includes('||') && parts.some((p) => CD.has(p[0].text.toLowerCase()))) return command;
   const bases = [slash(native(o.cwd || process.cwd()))];
@@ -176,26 +226,35 @@ export function neutralWorkPaths(command, o) {
   };
   const fixed = (p) => { const i = p.search(/[*?[]/); return i < 0 ? p : p.slice(0, p.lastIndexOf('/', i) + 1); };
 
-  /** a word (or a piece of one) is no path into the home, no evidence file, and any `.sc4sap` is a work folder */
+  /** a word (or a piece of one) leads outside what this follows: `..`, the home, an evidence file */
+  const unsafePiece = (text) => {
+    const p = slash(text);
+    if (/(?:^|[/=\s])\.\.(?:\/|\s|$)/.test(p)) return true;
+    if (/^~[^/]/.test(p)) return true;
+    if (/^(?:[\w-]+=)?\/\/|(?:^|=)\/(?:proc|cygdrive|dev\/fd)(?:\/|$)/i.test(p)) return true; // other spellings of a drive
+    if (ps && /^-\w+:/.test(p)) return true; // -Path:<value>
+    return bases.some((b) => o.isProtected(p) || o.isProtected(abs(p, b)) || inHome(abs(fixed(p) || '.', b)));
+  };
+  /** no unsafe piece, and any `.sc4sap` in it is a work folder */
   const safePiece = (text) => {
     const p = slash(text);
-    if (/(?:^|[/=\s])\.\.(?:\/|\s|$)/.test(p)) return false;
-    if (/^~[^/]/.test(p)) return false;
-    if (/^(?:[\w-]+=)?\/\/|(?:^|=)\/(?:proc|cygdrive|dev\/fd)(?:\/|$)/i.test(p)) return false; // other spellings of a drive
-    if (o.tool === 'PowerShell' && /^-\w+:/.test(p)) return false; // -Path:<value>
     if (/\.sc4sap(?=[/\s"';]|$)/i.test(p)) {
       const root = p.match(/^(.*?)\.sc4sap\/(?:work|program|cbo)(?=\/|$)/i);
       if (!root || (root[1] && !root[1].endsWith('/')) || /[*?[]/.test(root[0])) return false;
       if (/\.sc4sap(?=\/|$)/i.test(p.slice(root[0].length))) return false;
     }
-    return bases.every((b) => {
-      const full = abs(p, b);
-      if (o.isProtected(p) || o.isProtected(full)) return false;
-      return !inHome(abs(fixed(p) || '.', b));
-    });
+    return !unsafePiece(text);
   };
+  /** a list item that is the home or a folder above it: mixed into a list, that is never plain work on result files */
+  const holdsHome = (text) => bases.some((b) => homes.some((h) => o.within(h, abs(fixed(slash(text)) || '.', b))));
   const piecesOf = (text) => (/^\s*[[{]/.test(text) ? text.split('"') : /^[\w-]+=/.test(text) ? [text, text.slice(text.indexOf('=') + 1)] : [text]);
-  const safeWord = (word) => piecesOf(word.value ?? word.text).every(safePiece);
+  const safeText = (text) => piecesOf(text).every(safePiece);
+  const safeWord = (word) => {
+    if (!word.items) return safeText(word.value ?? word.text);
+    const bad = word.items.find((item) => piecesOf(item).some(unsafePiece) || holdsHome(item));
+    if (bad !== undefined) seen.badItem = bad;
+    return bad === undefined && word.items.every(safeText);
+  };
 
   let last = bases[0];
   for (const words of parts) {
@@ -203,6 +262,7 @@ export function neutralWorkPaths(command, o) {
     const name = words[0].text.toLowerCase().replace(/\.exe$/, '');
     const args = words.slice(1);
     if (words[0].glob || !args.every(safeWord)) return command;
+    if (words.some((x) => x.items) && !LIST_READERS.has(name)) return command;
     if (CD.has(name)) {
       if (args.length !== 1 || args[0].glob || args[0].text.startsWith('-') ) return command;
       for (const b of bases.map((x) => abs(args[0].text, x))) if (!bases.includes(b)) bases.push(b);

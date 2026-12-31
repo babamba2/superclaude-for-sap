@@ -12,7 +12,7 @@ Input of `scripts/manual/build-manual.mjs`. A complete example: [`example-manual
 | `module` | string | `SD`, `MM`, … (cover kicker) |
 | `lang` | `ko` \| `en` \| `ja` | One language for all prose |
 | `menuPath` | string? | SAP menu / role menu path, if known |
-| `cbo` | boolean? | `false` for a standard transaction; default shows the CBO badge |
+| `cbo` | boolean? | For the manual's own `tcode`: `false` for a standard transaction; default shows the CBO badge. Steps in another T-Code are decided one by one (§3 `tcode` / `cbo`) |
 | `changeNote` | string | What this version changes — goes into the revision history |
 | `theme` | string \| object? | Screen theme: `signature` (default), `signature-pink`, `quartz`, `belize`, `modern` or `{ base, …colours }`. The default comes from the profile `config.json` `screenTheme`. See [`../program-to-spec/selection-schema.md`](../program-to-spec/selection-schema.md) § Screen theme |
 | `meta` | object? | Overrides the config.json cover values for this manual only (`author`, `team`, `company`, `confidentiality`) |
@@ -67,7 +67,8 @@ The catalog holds every screen a step shows. Key `selection` is the selection sc
 | `callouts[]` | Numbered in order (1, 2, 3 …); `anchor` optional (a callout without one has a number but no mark); `details[]` = sub-bullets, e.g. what each option means |
 | `caption` | Small text under the screen image |
 | `note` / `result` | What to press next / what the user sees afterwards |
-| `tcode` | Overrides the scenario / manual T-Code in the step header |
+| `tcode` | Overrides the scenario / manual T-Code in the step header. Set it on every step done in another transaction (`ME23N`, `MIGO`) — the CBO badge follows it: shown for `Z*` / `Y*`, for a `Z*` / `Y*` program (`SA38 / ZREPORT`) and for the namespace of the manual's program, not for a standard T-Code |
+| `cbo` | Optional boolean, wins over the rule above — only where the name does not tell, e.g. `true` for a customer transaction in another namespace (`/ABC/RUN`) |
 | `image` | `{ src, width, height }` — a real screenshot (data URI) the user pasted in the page's edit mode; drawn instead of `screen`, anchors are not checked. Keep it on rebuilds |
 
 Callouts may also carry `offset: [dx, dy]` (badge moved away from its anchor, drawn with a leader line) and `pos: [x, y]` (badge with no anchor, e.g. on a screenshot) — both in screen-image units and written by the edit mode; keep them when rewriting a callout. A manual saved from the edit mode has a top-level `edited: { at }`.

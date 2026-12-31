@@ -115,6 +115,74 @@ describe('evidence guard — result folders of a project', () => {
   });
 });
 
+describe('evidence guard — PowerShell lists of result files', () => {
+  const SRC = `${PROJECT}/${W}/cli-output/src`;
+  const [A, B] = [`${SRC}/zp.prog/zp.prog.abap`, `${SRC}/zp_top.incl.abap`];
+  // some hosts name every shell "Bash", also when it is PowerShell
+  const both = (c: string, cwd = PROJECT) => [run(c, cwd, 'PowerShell'), run(c, cwd, 'Bash')];
+
+  it('passes a quoted list when every item is a result file', () => {
+    for (const c of [
+      String.raw`Select-String -Path '${A}','${B}' -Pattern '\b(FROM|JOIN|UPDATE|INSERT|MODIFY|DELETE|TABLES)\b'`,
+      String.raw`Select-String -Path '${A}', "${B}" -Pattern '^\s*[A-Z]+.*FROM' | Select-Object -First 20`,
+      `Select-String -Path '${A}' , '${B}' -Pattern 'FROM','JOIN'`,
+      `Get-Content '${A.replace(/\//g, '\\')}','${B.replace(/\//g, '\\')}' -Raw`,
+      `Get-Content -LiteralPath '${W}/a.txt','${W}/b.txt' -ErrorAction SilentlyContinue`,
+    ]) expect(both(c), c).toEqual([null, null]);
+    // the list may go on after a line break; aliases are read as cmdlets only in PowerShell
+    for (const c of [`Select-String -Path '${A}',\n  '${B}' -Pattern 'x.*'`, `sls 'x.*' '${A}','${B}'`, `gc '${A}','${B}' -Raw`]) expect(run(c, PROJECT, 'PowerShell'), c).toBeNull();
+  });
+
+  it('refuses a list with one item that is no result file', () => {
+    for (const bad of [
+      '~/.sc4sap/config.json', `${HOME}/.sc4sap/work/DEV1/x`, '~/.sc4sap/profiles/DEV1/sap.env', `${HOME}/.sc4sap/profiles/DEV1`, 'profiles/DEV1/mask.key',
+      '~', '~/', HOME, `${HOME}/.sc4sap`, `${W}/../../../.sc4sap/x`, `${W}/../x`, `${RUN}/state.json`, '.sc4sap/evidence/x.jsonl', '.sc4sap/config.json', '~/.sc4*/prof*/*/sap.env',
+    ]) {
+      for (const list of [`'${A}','${bad}'`, `'${bad}','${A}'`, `'${A}', "${bad}", '${B}'`]) {
+        for (const c of [`Select-String -Path ${list} -Pattern 'x'`, `Get-Content ${list} -Raw`]) for (const r of both(c)) expect(r, c).toBeTruthy();
+      }
+    }
+    expect(run(`Get-Content '${A}','~/.sc4sap/config.json'`, PROJECT, 'PowerShell')).toContain('the list item "~/.sc4sap/config.json"');
+  });
+
+  it('refuses a list it cannot follow, and one given to another program', () => {
+    for (const list of [`${A},${B}`, `'${A}',${B}`, `${A},'${B}'`, `'${A}',,'${B}'`, `'${A}','${B}',`, `'${A}','${B}'x`, `x'${A}','${B}'`, `'${A}',$x`, `'${A}',"$x"`, `@('${A}','${B}')`, `'${A}','${B}`]) {
+      for (const r of both(`Select-String -Path ${list} -Pattern 'x'`)) expect(r, list).toBeTruthy();
+    }
+    for (const c of [`cp 'C:/x/receipt.json','C:/x/b' ${W}/* `, `node '${PLUGIN}/scripts/graph/build-walk.mjs','x' ${W}/*`, `cd '${W}/a','${W}/b'; gc *`, `find '${W}/a','-delete' -name *`]) expect(run(c, PROJECT, 'PowerShell'), c).toBeTruthy();
+  });
+});
+
+describe('evidence guard — which options count as recursive', () => {
+  const FILE = '~/.sc4sap/config.json';
+  const A = `${W}/a.abap`;
+  it('a read parameter of a cmdlet is not recursive', () => {
+    for (const c of [`Select-String -Path ${FILE} -Pattern alias`, `Get-Content ${FILE} -Raw`, `Get-Content -LiteralPath '${FILE}' | Select-Object -First 5`]) {
+      for (const tool of ['Bash', 'PowerShell']) expect(run(c, PROJECT, tool), c).toBeNull();
+    }
+  });
+  it('recursive forms stay refused, short, bundled or spelled out', () => {
+    for (const o of ['-r', '-R', '-rec', '-Rec', '-recurse', '-Recurse', '-Recurse:$true', '-r:$true', '\u2013Recurse']) {
+      for (const c of [`Get-ChildItem ~/.sc4sap ${o}`, `gci ${o} ~/.sc4sap/x`, `Get-Content ${FILE} -Raw ${o}`]) for (const tool of ['Bash', 'PowerShell']) expect(run(c, PROJECT, tool), c).toBeTruthy();
+    }
+    // from the user folder, which holds the home
+    for (const c of ['gci ~ -rec:$true', 'gci ~ \u2013Recurse', 'ls ~ -recurse', 'ls ~ -rec', `ls '~','${A}' -recurse`]) expect(run(c, PROJECT, 'PowerShell'), c).toBeTruthy();
+    expect(run('ls -1R ~')).toBeTruthy();
+    // `-Raw` and `-raw` are bundles with r for grep
+    for (const o of ['-r', '-rn', '-nr', '-Rn', '-raw', '-Raw', '-r1', '--recursive', '--recurs', '--dereference-recursive', '-d recurse', '--directories=recurse']) expect(run(`grep ${o} x ~/.sc4sap/x`), o).toBeTruthy();
+    for (const c of ['ls -lR ~/.sc4sap/x', 'ls -1R ~/.sc4sap/x', 'cat a | grep -Raw x ~/.sc4sap/x', "Select-String 'x' a; grep -Raw x ~/.sc4sap/x", 'x=-Raw; grep $x y ~/.sc4sap/x']) expect(run(c), c).toBeTruthy();
+  });
+  it('the refusal names what matched', () => {
+    expect(run('grep -rn x ~/.sc4sap/x')).toContain('the option -rn counts as recursive');
+    expect(run('cat ~/.sc4sap/x*')).toMatch(/wildcard/);
+    expect(run('zip a.zip .sc4sap/x')).toContain('"zip" takes a whole folder');
+    const unread = run(`Select-String -Path ${W}/a.txt,${W}/b.txt -Pattern x`, PROJECT, 'PowerShell');
+    expect(unread).toContain('could be a recursive one');
+    expect(unread).toContain('every path in quotes');
+    expect(unread).not.toContain('no wildcard');
+  });
+});
+
 describe('evidence guard — time', () => {
   it('long commands are judged well inside the hook limit of 5 seconds', () => {
     for (const filler of [' a/b'.repeat(2500), ' a/b'.repeat(900), ` '{"x":"${'y/z '.repeat(7000)}"}'`]) {

@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Fixed
+
+- **Evidence guard refused a search over several result files:** `Select-String -Path 'a','b' -Pattern …` on files under `.sc4sap/work` passes now. A PowerShell list is followed when every item is in quotes, and each item is checked on its own; the sc4sap home or a folder above it, a protected file or a `..` path in the list is refused. `-Pattern`, `-Raw` and a few other read parameters no longer count as recursive in a command of read cmdlets. `-1R`, `-rec:$true`, `--recursive` and `ls -recurse` do now. The refusal names what matched.
+
+- **CBO badge on standard steps of a manual:** `program-to-manual` decides the badge per step from its T-Code; a step can set `cbo` itself. `manual.cbo` still decides for the manual's own T-Code.
+
+- **Manual output path in `CLAUDE.md`:** `.sc4sap/work/<PROFILE>/manuals/`, or `.sc4sap/manuals/` when no profile is active.
+
 ## [1.3.13] — 2026-12-29
 
 ### Changed
