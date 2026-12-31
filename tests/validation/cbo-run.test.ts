@@ -204,6 +204,16 @@ describe('cbo-run: run, resume, overview', () => {
     expect(cmd('next').package).toBe('ZSD_MAIN');
     expect(cmd('mark', '--package', 'ZSD_MAIN', '--status', 'done').ok).toBe(false);
   });
+  it('a file stamped a kernel tick before the start still counts, one stamped a second before does not', () => {
+    startTwo(); cmd('next');
+    const dir = stock('SD', 'ZSD_MAIN', { objects: [{}] });
+    const started = Date.parse(pkgs().ZSD_MAIN.startedAt);
+    const stamp = (ms: number) => { for (const f of ['inventory.json', 'index.md']) utimesSync(join(dir, f), new Date(ms), new Date(ms)); };
+    stamp(started - 1000);
+    expect(cmd('mark', '--package', 'ZSD_MAIN', '--status', 'done').ok).toBe(false);
+    stamp(started - 10);
+    expect(cmd('mark', '--package', 'ZSD_MAIN', '--status', 'done').ok).toBe(true);
+  });
   it('a second run after a finished one plans only what failed', () => {
     startTwo();
     for (const name of ['ZSD_MAIN', 'ZSD_SUB', 'ZMM_CORE']) {

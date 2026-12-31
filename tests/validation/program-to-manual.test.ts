@@ -14,6 +14,8 @@ import {
   applySelectionValues,
   buildManual,
   importEditedHtml,
+  isCboStep,
+  renderManualHtml,
   manualWarnings,
   renderStepScreen,
   nextVersion,
@@ -426,6 +428,35 @@ describe('manual builder', () => {
     const drawn = renderStepScreen(m, st);
     expect(drawn.image).toBe(true);
     expect(drawn.svg).toContain('<image href="data:image/png;base64,iVBORw0KGgo="');
+  });
+
+  it('decides the CBO badge per step, not per manual', () => {
+    const m = sample(); // program ZMMR_GR_3PL, T-Code ZMM_GR3PL
+    const cbo = (tcode?: string, step = {}, manual = m) => isCboStep(manual, {}, { tcode, ...step });
+    for (const t of [undefined, 'ZMM_GR3PL', 'YMM01', 'zmm_other', 'SA38 / ZMMR_GR_3PL', 'SA38/ZOTHER', '/nZMM01']) expect(cbo(t), String(t)).toBe(true);
+    for (const t of ['VA03', 'MIGO', 'va03', '/nVA03', 'SA38 / RSUSR002', '/SCWM/MON', '/n/SCWM/MON']) expect(cbo(t), t).toBe(false);
+    // the scenario's T-Code counts when the step has none
+    expect(isCboStep(m, { tcode: 'MB51' }, {})).toBe(false);
+    expect(isCboStep(m, { tcode: 'MB51' }, { tcode: 'ZMM_GR3PL' })).toBe(true);
+    // the step's own flag wins
+    expect(cbo('VA03', { cbo: true })).toBe(true);
+    expect(cbo('ZMM_GR3PL', { cbo: false })).toBe(false);
+    // a namespaced program: only its own namespace is the customer's
+    const ns = { ...m, program: '/ABC/REPORT', tcode: '/ABC/RUN' };
+    expect(['/ABC/RUN', '/ABC/OTHER', '/SCWM/MON', 'VA03'].map(t => cbo(t, {}, ns))).toEqual([true, true, false, false]);
+    // manual.cbo keeps its meaning for the manual's own T-Code
+    const std = { ...m, program: 'SAPMV45A', tcode: 'VA01', cbo: false };
+    expect([undefined, 'VA01', 'VA03', 'ZSD01'].map(t => cbo(t, {}, std))).toEqual([false, false, false, true]);
+    expect(cbo(undefined, {}, { ...m, tcode: 'MB51' })).toBe(true); // no flag: the badge as before
+  });
+
+  it('draws the badge only on the steps that run in a customer transaction', () => {
+    const m = sample();
+    const [first] = m.scenarios[0].steps;
+    m.scenarios = [{ ...m.scenarios[0], steps: [first, { title: '구매오더 확인', tcode: 'ME23N' }] }];
+    const html: string = renderManualHtml(m, { version: '1.0', date: '2026-12-31' });
+    expect(html).toContain('<td><code>ZMM_GR3PL</code> <span class="flag">CBO</span></td>');
+    expect(html).toContain('<td><code>ME23N</code></td>');
   });
 
   it('embeds its manual.json and imports a copy saved from the edit mode', () => {
