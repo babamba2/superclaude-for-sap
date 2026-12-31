@@ -451,9 +451,12 @@ export function nextPackage(base, now = Date.now()) {
   };
 }
 
+// Linux stamps a file with the time of the last kernel tick (up to 10 ms ago), so a file written right after the start
+// can carry an earlier time than the start; two ticks of slack
+const MTIME_SLACK_MS = 20;
 // both files must be of this run: an old inventory under the same folder is no evidence
 function finishedInventory(base, x, now) {
-  const since = Date.parse(x.startedAt || '') || 0;
+  const since = (Date.parse(x.startedAt || '') || 0) - MTIME_SLACK_MS;
   const written = (i, f) => { try { return statSync(join(i.dir, f)).mtimeMs; } catch { return 0; } };
   return packageFolders(base, now).find((i) => i.package === x.name && i.module === x.module && i.stocked && i.hasIndex
     && written(i, 'inventory.json') >= since && written(i, 'index.md') >= since) || null;

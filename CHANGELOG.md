@@ -13,6 +13,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 - **Manual output path in `CLAUDE.md`:** `.sc4sap/work/<PROFILE>/manuals/`, or `.sc4sap/manuals/` when no profile is active.
 
+- **CBO run on Linux:** an inventory written within milliseconds of the start of its package could count as older than the run (`cbo-run.mjs mark --status done` refused it).
+
 ## [1.3.13] — 2026-12-29
 
 ### Changed
